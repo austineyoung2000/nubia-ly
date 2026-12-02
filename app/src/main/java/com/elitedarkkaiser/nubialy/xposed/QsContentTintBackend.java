@@ -1,6 +1,7 @@
 package com.elitedarkkaiser.nubialy.xposed;
 
 import android.graphics.Canvas;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -40,7 +41,18 @@ final class QsContentTintBackend {
                     if(color==0)return;
                     Canvas canvas=(Canvas)p.args[0];
                     Paint paint=new Paint();
-                    paint.setColorFilter(new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN));
+                    if(view instanceof ImageView image && image.getImageTintList()!=null) {
+                        int tint=image.getImageTintList().getColorForState(image.getDrawableState(),image.getImageTintList().getDefaultColor());
+                        int nativeAlpha=(tint>>>24)&255;
+                        if(nativeAlpha>0&&nativeAlpha<255) {
+                            // Undo only the native tint's alpha, retaining the icon mask,
+                            // antialiasing and any independent view/ancestor opacity.
+                            float factor=255f/nativeAlpha;
+                            paint.setColorFilter(new ColorMatrixColorFilter(new float[]{
+                                0,0,0,0,(color>>16)&255, 0,0,0,0,(color>>8)&255,
+                                0,0,0,0,color&255, 0,0,0,factor,0}));
+                        } else paint.setColorFilter(new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN));
+                    } else paint.setColorFilter(new PorterDuffColorFilter(color,PorterDuff.Mode.SRC_IN));
                     int count=canvas.saveLayer(0,0,view.getWidth(),view.getHeight(),paint);
                     p.setObjectExtra("nubialy.qs.content.tint",count);
                     seen.add(view);draws++;
@@ -98,6 +110,8 @@ final class QsContentTintBackend {
             }
             String actual=child instanceof TextView text
                     ?String.format(Locale.ROOT," textColor=#%08X paintAlpha=%d",text.getCurrentTextColor(),text.getPaint().getAlpha())
+                    :child instanceof ImageView image && image.getImageTintList()!=null
+                    ?String.format(Locale.ROOT," imageTint=#%08X",image.getImageTintList().getColorForState(image.getDrawableState(),image.getImageTintList().getDefaultColor()))
                     :"";
             samples.put(key,
                     String.format(Locale.ROOT,"viewAlpha=%.3f ancestorProduct=%.3f%s",child.getAlpha(),alpha,actual));
