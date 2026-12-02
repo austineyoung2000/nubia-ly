@@ -15,6 +15,20 @@ import static org.junit.Assert.*;
 @Config(sdk = 35)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public final class QsNeonRendererTest {
+    @Test public void dualNeonFillBlendsColorsWithoutGlow() throws Throwable {
+        GradientDrawable tile = new GradientDrawable();
+        tile.setBounds(0, 0, 160, 100);
+        tile.setCornerRadius(20);
+        Bitmap image = Bitmap.createBitmap(160, 100, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        assertTrue(QsNeonRenderer.draw(canvas, tile, 1f, Color.RED, Color.BLUE, 0, 100,
+                () -> true, () -> QsNeonRenderer.drawFill(canvas, tile, Color.RED, Color.BLUE)));
+        assertTrue(Color.red(image.getPixel(20, 50)) > Color.blue(image.getPixel(20, 50)));
+        assertTrue(Color.blue(image.getPixel(140, 50)) > Color.red(image.getPixel(140, 50)));
+        assertEquals(255, Color.alpha(image.getPixel(80, 50)));
+        image.recycle();
+        QsNeonRenderer.clear();
+    }
     @Test public void translucentFillPreservesNativeStateAndBrightNeonEdge() throws Throwable {
         for (boolean active : new boolean[]{false, true}) {
             GradientDrawable tile = new GradientDrawable();

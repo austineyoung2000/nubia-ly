@@ -72,10 +72,10 @@ final class QsThemeEditor {
  void background(LinearLayout p){shade(p);upperBackground(p);}
  void shade(LinearLayout p){slider(p,"Shade tint opacity",29,read.get().shadeOpacity(),0,100);slider(p,"Backdrop blur strength",28,read.get().shadeBlur(),0,100);refresh();}
  void upperBackground(LinearLayout p){
-  toggle(p,"Enable upper QS background",9,read.get().header()!=0);color(p,"Background color",10,false);
-  TextView imageRow=text("Background image",15);imageRow.setPadding(0,dp(12),0,dp(12));imageRow.setClickable(true);imageRow.setFocusable(true);imageRow.setTag("qs-image-choice");p.addView(imageRow);
+  toggle(p,"Enable upper QS background",9,read.get().header()!=0);LinearLayout options=group(p);options.setTag("qs-upper-background-options");labels.add(()->options.setVisibility(read.get().header()!=0?View.VISIBLE:View.GONE));color(options,"Background color",10,false);
+  TextView imageRow=text("Background image",15);imageRow.setPadding(0,dp(12),0,dp(12));imageRow.setClickable(true);imageRow.setFocusable(true);imageRow.setTag("qs-image-choice");options.addView(imageRow);
   labels.add(()->imageRow.setText("Background image  ·  "+(read.get().image().isEmpty()?"None":"Custom")+"  ›"));
   imageRow.setOnClickListener(v->new com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Background image").setItems(new String[]{"Choose image","Use solid background"},(dialog,which)->{if(which==0)pick.run();else{save.accept(read.get().withImage(""));refresh();}}).setNegativeButton(android.R.string.cancel,null).show());
-  slider(p,"Background opacity",12,read.get().opacity(),0,100);slider(p,"Dark overlay",13,read.get().dim(),0,100);slider(p,"Upper area height",14,read.get().height(),10,80);refresh();
+  slider(options,"Background opacity",12,read.get().opacity(),0,100);slider(options,"Dark overlay",13,read.get().dim(),0,100);slider(options,"Upper area height",14,read.get().height(),10,80);refresh();
  }
 }
