@@ -150,13 +150,14 @@ public final class ClockEditorActivity extends AppCompatActivity {
         qsThemeEditor.labelColors(editorPanel("quick_settings","colors","Tile label colors"));
         qsThemeEditor.clockFontPicker(()->startActivityForResult(new android.content.Intent(this,ClockFontPickerActivity.class).putExtra("selection",qsTheme.clockFont()).putExtra("target","QS header"),PICK_QS_CLOCK_FONT));
         qsThemeEditor.header(editorPanel("quick_settings","header","QS header"));
-        qsThemeEditor.background(editorPanel("quick_settings","background","Shade & QS background"));
+        qsThemeEditor.shade(editorPanel("quick_settings","background","QS background"));
+        qsThemeEditor.upperBackground(editorPanel("quick_settings","background","Upper QS background"));
         if(!qsTheme.image().isEmpty()){String imageHash=qsTheme.image();worker.execute(()->{android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(QsImageStore.file(getApplicationContext(),imageHash).toString());runOnUiThread(()->{if(alive()){qsThemeEditor.image(bitmap,imageHash);for(EditorPreview preview:editorPreviews)preview.qsImage(bitmap,imageHash);}});});}
-        LinearLayout colorRoute=editorPanel("quick_settings","color_route","Colors and effects");colorRoute.addView(text("Tile colors, neon, icons and labels  ›",14,false));View colorRouteCard=(View)colorRoute.getParent();colorRouteCard.setClickable(true);colorRouteCard.setFocusable(true);colorRouteCard.setTag("qs-colors-route");colorRouteCard.setOnClickListener(v->pages.show("quick_settings","tab_colors"));
+        LinearLayout colorRoute=editorPanel("quick_settings","color_route","Colors and effects");colorRoute.addView(text("Color and appearance",16,false));colorRoute.addView(text("Tile colors, neon, icons and labels  ›",13,false));View colorRouteCard=(View)colorRoute.getParent();colorRouteCard.setClickable(true);colorRouteCard.setFocusable(true);colorRouteCard.setTag("qs-colors-route");colorRouteCard.setOnClickListener(v->pages.show("quick_settings","tab_colors"));
         qsSectionRoute("layout_route","Tile layout and labels","Grid, arrangement and labels","tab_layout");
         qsSectionRoute("brightness_route","Brightness slider","Style, colors and placement","tab_brightness");
         qsSectionRoute("header_route","QS header","Clock, date and status icons","tab_header");
-        LinearLayout stylePanel=editorPanel("quick_settings","style","Tile style");qsStyleControls(stylePanel);
+        LinearLayout stylePanel=editorPanel("quick_settings","style","Tile appearance");qsStyleControls(stylePanel);
         LinearLayout brightnessPanel=editorPanel("quick_settings","brightness","Brightness slider");paletteEditor.brightness(brightnessPanel);brightnessStyleControls(brightnessPanel);
         LinearLayout surfaces=editorPanel("quick_settings","tiles","Tile shapes");
         surfaces.addView(text("Choose independent shapes for large and small tiles.",14,false));
@@ -405,7 +406,14 @@ public final class ClockEditorActivity extends AppCompatActivity {
         MaterialButton open=new MaterialButton(this);open.setBackgroundTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT));open.setTextColor(getColor(R.color.on_surface));open.setAllCaps(false);open.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);open.setText(title+"  ›");open.setContentDescription(title+". "+summary+". Expand settings");group.addView(open,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setVisibility(View.VISIBLE);group.addView(body);open.setOnClickListener(v->{boolean show=body.getVisibility()!=View.VISIBLE;body.setVisibility(show?View.VISIBLE:View.GONE);open.setText(title+(show?"  ⌃":"  ›"));open.setContentDescription(title+". "+(show?"Collapse":"Expand")+" settings");});return body;
     }
-    private LinearLayout editorPanel(String section,String page,String title){LinearLayout box=card(title);pages.register(section,page,title,(View)box.getParent());return box;}
+    private LinearLayout editorPanel(String section,String page,String title){
+        if(!section.equals("quick_settings")||page.isEmpty()||page.equals("preview")){LinearLayout box=card(title);pages.register(section,page,title,(View)box.getParent());return box;}
+        LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setTag("qs-section:"+page+":"+title);
+        TextView heading=text(title,14,true);heading.setTextColor(getColor(R.color.primary));heading.setPadding(dp(8),dp(12),dp(8),dp(8));group.addView(heading);
+        MaterialCardView panel=new MaterialCardView(this);PersonalizationUi.panel(panel);panel.setRadius(dp(16));panel.setCardElevation(0);group.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(4),dp(16),dp(4));panel.addView(box);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=dp(8);content.addView(group,params);pages.register(section,page,title,group);return box;
+    }
     private void qsSectionRoute(String key,String title,String summary,String target){LinearLayout panel=editorPanel("quick_settings",key,title);panel.addView(text(summary+"  ›",14,false));View card=(View)panel.getParent();card.setClickable(true);card.setFocusable(true);card.setTag("qs-route:"+target);card.setOnClickListener(v->pages.show("quick_settings",target));}
     private void editorOverview(String section,String title,String[][] items){
         LinearLayout preview=editorPanel(section,"preview",title+" preview");
