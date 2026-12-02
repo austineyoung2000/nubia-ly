@@ -84,7 +84,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         var editorToolbar=PersonalizationUi.toolbar(this,"Personalizations");content.addView(editorToolbar);
         pages=new EditorPages(this,editorToolbar,scroll);
         editorOverview("lock_screen","Lock screen",new String[][]{{"clock","Clock","Size, opacity & position"},{"date","Date","Visibility & placement"},{"fonts","Clock font styles","Preview your typography"},{"fingerprint","Fingerprint","Icons & animations"},{"widgets","Widgets","Weather, alarm & battery"},{"charging","Charging information","Battery voltage, current & temperature"}});
-        editorOverview("quick_settings","Quick Settings",new String[][]{{"colors","QS colors","Backgrounds, icons & labels"},{"background","Upper QS background","Image, color & opacity"},{"grid","Portrait grid","Small tiles per page"},{"landscape","Landscape grid","Independent rows & columns"},{"top_layout","Large tile layout","Count & arrangement"},{"label_layout","Label layout","Position, lines & icons only"},{"brightness_layout","Brightness placement","Position & sun icons"},{"style","Tile style","Outline, depth & layered effects"},{"brightness","Brightness slider","Outline, depth & a slim track"},{"tiles","Tile shapes","Large & small tiles"},{"labels","Label styles","Main & secondary text"},{"iconpacks","Icon packs","Quick Settings artwork"}});
+        editorOverview("quick_settings","Quick Settings",new String[][]{{"colors","Tile colors & effects","Active, inactive, icons & labels"},{"background","Shade & QS background","Blur, tint, image & color"},{"grid","Portrait grid","Small tiles per page"},{"landscape","Landscape grid","Independent rows & columns"},{"top_layout","Large tile layout","Count & arrangement"},{"label_layout","Label layout","Position, lines & icons only"},{"brightness_layout","Brightness placement","Position & sun icons"},{"style","Tile style","Outline, depth & layered effects"},{"brightness","Brightness slider","Outline, depth & a slim track"},{"tiles","Tile shapes","Large & small tiles"},{"labels","Label styles","Main & secondary text"},{"iconpacks","Icon packs","Quick Settings artwork"}});
         editorOverview("notifications","Notifications",new String[][]{{"styles","Notification styles","Card backgrounds & layers"},{"appearance","Appearance controls","Background opacity & rounded corners"},{"behavior","Notification controls","Heads-up, history & app settings"},{"icons","Counts & icon limits","Status-bar overflow & icon slots"}});
         editorOverview("power_menu","Power menu",new String[][]{{"styles","Power-menu styles","Duoline, CyberPunk, Fluid & layers"}});
         editorOverview("volume","Volume",new String[][]{{"styles","Volume styles","Outline, gradients & layered effects"}});
@@ -140,10 +140,10 @@ public final class ClockEditorActivity extends AppCompatActivity {
         gridControls(editorPanel("quick_settings","grid","Portrait grid"));
         qsLayoutControls();
         qsThemeEditor=new QsThemeEditor(this,()->qsTheme,value->{qsTheme=value;saveStatusBar();},()->{android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE);startActivityForResult(pick,PICK_QS_IMAGE);});
-        qsThemeEditor.colors(editorPanel("quick_settings","colors","QS colors"));
+        qsThemeEditor.colors(editorPanel("quick_settings","colors","Tile colors & effects"));
         qsThemeEditor.clockFontPicker(()->startActivityForResult(new android.content.Intent(this,ClockFontPickerActivity.class).putExtra("selection",qsTheme.clockFont()).putExtra("target","QS header"),PICK_QS_CLOCK_FONT));
         qsThemeEditor.header(editorPanel("quick_settings","header","QS header"));
-        qsThemeEditor.background(editorPanel("quick_settings","background","Upper QS background"));
+        qsThemeEditor.background(editorPanel("quick_settings","background","Shade & QS background"));
         if(!qsTheme.image().isEmpty()){String imageHash=qsTheme.image();worker.execute(()->{android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(QsImageStore.file(getApplicationContext(),imageHash).toString());runOnUiThread(()->{if(alive()){qsThemeEditor.image(bitmap,imageHash);for(EditorPreview preview:editorPreviews)preview.qsImage(bitmap,imageHash);}});});}
         LinearLayout stylePanel=editorPanel("quick_settings","style","Tile style");qsStyleControls(stylePanel);
         LinearLayout brightnessPanel=editorPanel("quick_settings","brightness","Brightness slider");paletteEditor.brightness(brightnessPanel);brightnessStyleControls(brightnessPanel);
@@ -218,6 +218,8 @@ public final class ClockEditorActivity extends AppCompatActivity {
         MaterialButton details=button("Show technical details");controls.addView(details);previewStatus.setVisibility(View.GONE);controls.addView(previewStatus);details.setOnClickListener(v->{boolean show=previewStatus.getVisibility()!=View.VISIBLE;previewStatus.setVisibility(show?View.VISIBLE:View.GONE);details.setText(show?"Hide technical details":"Show technical details");});
         enable = button("Enable customization");enable.setTag("editor-enable"); controls.addView(enable);
         check = button("Check customization"); controls.addView(check);
+        MaterialButton report=button("Full diagnostics");controls.addView(report);
+        report.setOnClickListener(v->fullDiagnostics());
         restore = button("Restore stock appearance");restore.setTag("editor-restore"); controls.addView(restore);
         enable.setOnClickListener(v -> applyScope(false));
         check.setOnClickListener(v -> request("status"));
@@ -326,6 +328,41 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private void request(String operation) {
         enabled(false);
         client.preview(operation, result -> { if (alive()) { enabled(true); previewStatus.setText(result); } });
+    }
+    private void fullDiagnostics() {
+        // Each client independently validates its nonce and times out; an unavailable
+        // process is reported rather than treated as a successful check.
+        SystemUiGuardClient system=new SystemUiGuardClient(this);
+        LauncherServiceClient launcher=new LauncherServiceClient(this);
+        FingerprintServiceClient fingerprint=new FingerprintServiceClient(this);
+        String[] replies={null,null,null};
+        TextView output=text("Collecting System UI, launcher and fingerprint status…",14,false);
+        output.setTextIsSelectable(true);
+        ScrollView scrolling=new ScrollView(this);scrolling.addView(output);
+        var dialog=new MaterialAlertDialogBuilder(this).setTitle("nubia-ly diagnostics")
+            .setView(scrolling).setPositiveButton("Copy",(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("nubia-ly diagnostics",output.getText()));
+                Toast.makeText(this,"Diagnostics copied",Toast.LENGTH_SHORT).show();
+            }).setNegativeButton("Close",null).create();
+        dialog.setOnDismissListener(d->{system.cancel();launcher.cancel();fingerprint.cancel();});
+        dialog.show();
+        Runnable render=()->{
+            StringBuilder text=new StringBuilder("NUBIA-LY DIAGNOSTICS\nApp: ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE)
+                .append(")\nDevice: ").append(Build.MODEL).append(" / ").append(Build.DEVICE)
+                .append("\nFirmware: ").append(Build.DISPLAY).append("\nAndroid: ").append(Build.VERSION.RELEASE)
+                .append("\n\nSYSTEM UI / QS / LOCK SCREEN / NOTIFICATIONS / VOLUME / POWER\n").append(replies[0]==null?"Checking…":replies[0])
+                .append("\n\nLAUNCHER\n").append(replies[1]==null?"Checking…":replies[1])
+                .append("\n\nFINGERPRINT SENSOR SERVICE\n").append(replies[2]==null?"Checking…":replies[2])
+                .append("\n\nSIDEBAR\nSaved state: ").append(SidebarPreferences.active(this)==null?"disabled or unavailable":"enabled")
+                .append("; live FloatAssist status not collected.\n\nBOOT ANIMATIONS / GUARD\nLive module status not collected in this report. Use the boot animations status and Recovery & diagnostics for those checks.")
+                .append("\n\nThis report does not intentionally collect notification content or screenshots. Callback counts do not prove the final pixels displayed.");
+            output.setText(text.toString());
+        };
+        render.run();
+        system.preview("status",value->{replies[0]=value;render.run();});
+        launcher.check(value->{replies[1]=value;render.run();});
+        fingerprint.check(value->{replies[2]=value;render.run();});
     }
     private void enabled(boolean value) { check.setEnabled(value); restore.setEnabled(value); enable.setEnabled(value); sizeControl.setEnabled(value); weightControl.setEnabled(value); stockSizeControl.setEnabled(value); secondsControl.setEnabled(value); italicControl.setEnabled(value); spacingControl.setEnabled(value); hideControl.setEnabled(value); inventoryButton.setEnabled(value);resetIcons.setEnabled(value); for(View control:statusControls) control.setEnabled(value); for (int n=0;n<fontControl.getChildCount();n++) fontControl.getChildAt(n).setEnabled(value); }
     private boolean alive() { return !closed && !isFinishing() && !isDestroyed(); }
