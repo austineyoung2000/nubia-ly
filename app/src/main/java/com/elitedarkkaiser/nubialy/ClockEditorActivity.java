@@ -218,6 +218,8 @@ public final class ClockEditorActivity extends AppCompatActivity {
         MaterialButton details=button("Show technical details");controls.addView(details);previewStatus.setVisibility(View.GONE);controls.addView(previewStatus);details.setOnClickListener(v->{boolean show=previewStatus.getVisibility()!=View.VISIBLE;previewStatus.setVisibility(show?View.VISIBLE:View.GONE);details.setText(show?"Hide technical details":"Show technical details");});
         enable = button("Enable customization");enable.setTag("editor-enable"); controls.addView(enable);
         check = button("Check customization"); controls.addView(check);
+        MaterialButton report=button("Full diagnostics");controls.addView(report);
+        report.setOnClickListener(v->fullDiagnostics());
         restore = button("Restore stock appearance");restore.setTag("editor-restore"); controls.addView(restore);
         enable.setOnClickListener(v -> applyScope(false));
         check.setOnClickListener(v -> request("status"));
@@ -326,6 +328,41 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private void request(String operation) {
         enabled(false);
         client.preview(operation, result -> { if (alive()) { enabled(true); previewStatus.setText(result); } });
+    }
+    private void fullDiagnostics() {
+        // Each client independently validates its nonce and times out; an unavailable
+        // process is reported rather than treated as a successful check.
+        SystemUiGuardClient system=new SystemUiGuardClient(this);
+        LauncherServiceClient launcher=new LauncherServiceClient(this);
+        FingerprintServiceClient fingerprint=new FingerprintServiceClient(this);
+        String[] replies={null,null,null};
+        TextView output=text("Collecting System UI, launcher and fingerprint status…",14,false);
+        output.setTextIsSelectable(true);
+        ScrollView scrolling=new ScrollView(this);scrolling.addView(output);
+        var dialog=new MaterialAlertDialogBuilder(this).setTitle("nubia-ly diagnostics")
+            .setView(scrolling).setPositiveButton("Copy",(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("nubia-ly diagnostics",output.getText()));
+                Toast.makeText(this,"Diagnostics copied",Toast.LENGTH_SHORT).show();
+            }).setNegativeButton("Close",null).create();
+        dialog.setOnDismissListener(d->{system.cancel();launcher.cancel();fingerprint.cancel();});
+        dialog.show();
+        Runnable render=()->{
+            StringBuilder text=new StringBuilder("NUBIA-LY DIAGNOSTICS\nApp: ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE)
+                .append(")\nDevice: ").append(Build.MODEL).append(" / ").append(Build.DEVICE)
+                .append("\nFirmware: ").append(Build.DISPLAY).append("\nAndroid: ").append(Build.VERSION.RELEASE)
+                .append("\n\nSYSTEM UI / QS / LOCK SCREEN / NOTIFICATIONS / VOLUME / POWER\n").append(replies[0]==null?"Checking…":replies[0])
+                .append("\n\nLAUNCHER\n").append(replies[1]==null?"Checking…":replies[1])
+                .append("\n\nFINGERPRINT SENSOR SERVICE\n").append(replies[2]==null?"Checking…":replies[2])
+                .append("\n\nSIDEBAR\nSaved state: ").append(SidebarPreferences.active(this)==null?"disabled or unavailable":"enabled")
+                .append("; live FloatAssist status not collected.\n\nBOOT ANIMATIONS / GUARD\nLive module status not collected in this report. Use the boot animations status and Recovery & diagnostics for those checks.")
+                .append("\n\nThis report does not intentionally collect notification content or screenshots. Callback counts do not prove the final pixels displayed.");
+            output.setText(text.toString());
+        };
+        render.run();
+        system.preview("status",value->{replies[0]=value;render.run();});
+        launcher.check(value->{replies[1]=value;render.run();});
+        fingerprint.check(value->{replies[2]=value;render.run();});
     }
     private void enabled(boolean value) { check.setEnabled(value); restore.setEnabled(value); enable.setEnabled(value); sizeControl.setEnabled(value); weightControl.setEnabled(value); stockSizeControl.setEnabled(value); secondsControl.setEnabled(value); italicControl.setEnabled(value); spacingControl.setEnabled(value); hideControl.setEnabled(value); inventoryButton.setEnabled(value);resetIcons.setEnabled(value); for(View control:statusControls) control.setEnabled(value); for (int n=0;n<fontControl.getChildCount();n++) fontControl.getChildAt(n).setEnabled(value); }
     private boolean alive() { return !closed && !isFinishing() && !isDestroyed(); }
