@@ -20,8 +20,8 @@ android {
         targetSdk = 35
         buildConfigField("String", "BASELINE_FINGERPRINT", baselineLiteral("fingerprint"))
         buildConfigField("String", "BASELINE_SYSTEM_UI_SHA256", baselineLiteral("systemUiSha256"))
-        versionCode = 124
-        versionName = "1.3.0-qs-shade-test"
+        versionCode = 125
+        versionName = "1.3.1-qs-ui-test"
 
     }
     signingConfigs {
@@ -64,6 +64,7 @@ android {
 }
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.airbnb.android:lottie:6.6.2")
     implementation("com.google.android.material:material:1.12.0")
     compileOnly("de.robv.android.xposed:api:82")
     testImplementation("junit:junit:4.13.2")

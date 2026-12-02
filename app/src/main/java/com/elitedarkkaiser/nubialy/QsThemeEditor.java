@@ -35,7 +35,7 @@ final class QsThemeEditor {
  private void slider(LinearLayout p,String title,int key,int value,int min,int max){TextView label=text(title+": "+value+"%",16);p.addView(label);Slider slider=new Slider(a);slider.setValueFrom(min);slider.setValueTo(max);slider.setStepSize(1);slider.setValue(value);slider.setTag("qs-theme-slider:"+key);p.addView(slider);slider.addOnChangeListener((s,n,user)->{if(user){label.setText(title+": "+(int)n+"%");change(key,(int)n);}});}
  void header(LinearLayout p){
   MaterialButton font=button(p,"Clock font");font.setTag("qs-header-font");font.setOnClickListener(v->chooseClockFont.run());labels.add(()->font.setText("Clock font · "+LockClockFonts.FACES[read.get().clockFont()].name()));
-  LinearLayout choices=null;for(int i=0;i<QsClockRenderer.NAMES.length;i++){final int style=i;if(i%2==0){choices=new LinearLayout(a);p.addView(choices,new LinearLayout.LayoutParams(-1,-2));}var card=new com.google.android.material.card.MaterialCardView(a);card.setRadius(dp(18));card.setCardElevation(0);card.setCardBackgroundColor(a.getColor(R.color.surface_container_high));card.setTag("qs-header-clock:"+i);card.setContentDescription(QsClockRenderer.NAMES[i]+" QS clock");LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);params.setMargins(dp(3),dp(4),dp(3),dp(4));choices.addView(card,params);LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(8),dp(8),dp(8),dp(8));card.addView(content);View sample=new View(a){@Override protected void onDraw(Canvas canvas){Paint paint=new Paint(3);paint.setTextSize(dp(28));QsClockRenderer.draw(canvas,new RectF(dp(8),dp(4),getWidth()-dp(8),getHeight()-dp(4)),"12:34",paint,read.get().clockFont(),style,a.getColor(R.color.primary));}};content.addView(sample,new LinearLayout.LayoutParams(-1,dp(62)));TextView label=text(QsClockRenderer.NAMES[i],14);label.setGravity(android.view.Gravity.CENTER);content.addView(label);card.setOnClickListener(v->change(22,style));labels.add(()->{card.setStrokeWidth(read.get().clockStyle()==style?dp(2):0);card.setStrokeColor(a.getColor(R.color.primary));sample.invalidate();});}
+  TextView style=text("Clock style",16);style.setPadding(dp(4),dp(14),dp(4),dp(14));style.setClickable(true);style.setFocusable(true);style.setTag("qs-header-clock-choice");p.addView(style);labels.add(()->style.setText("Clock style · "+QsClockRenderer.NAMES[read.get().clockStyle()]+"  ›"));style.setOnClickListener(v->new com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle("Clock style").setSingleChoiceItems(QsClockRenderer.NAMES,read.get().clockStyle(),(dialog,which)->{change(22,which);dialog.dismiss();}).setNegativeButton(android.R.string.cancel,null).show());
   p.addView(text("QS clock & date",20));color(p,"Clock color",15,true);slider(p,"Clock size",18,read.get().clockScale(),70,130);color(p,"Date color",16,true);slider(p,"Date size",19,read.get().dateScale(),70,130);
   p.addView(text("QS status icons",20));p.addView(text("Uses your applied status-bar icon pack, battery, Wi-Fi and signal styles. These controls adjust the header tint and visual size.",14));color(p,"Status icon color",17,true);color(p,"Battery percentage text color",23,true);slider(p,"Status icon size",20,read.get().statusScale(),70,130);p.addView(text("Applies only inside the QS header. Visibility stays managed by System UI. Large sizes may clip inside native bounds.",14));refresh();
  }
@@ -43,14 +43,15 @@ final class QsThemeEditor {
   String title=active?"Active tile color effect":"Inactive tile color effect";
   String[] names=active?new String[]{"Native","Solid","Two-color gradient","Neon glow","Dual neon glow"}:new String[]{"Native","Solid","Neon glow","Dual neon glow"};
   int[] values=active?new int[]{0,1,2,3,4}:new int[]{0,1,3,4};
-  MaterialButton b=button(parent,title);b.setTag(active?"qs-active-effect":"qs-inactive-effect");
+  TextView b=text(title,16);b.setPadding(dp(4),dp(14),dp(4),dp(14));b.setClickable(true);b.setFocusable(true);parent.addView(b);b.setTag(active?"qs-active-effect":"qs-inactive-effect");
   Runnable update=()->{int selected=QsColorEffects.selected(read.get(),active),i=0;while(i<values.length-1&&values[i]!=selected)i++;b.setText(title+" · "+names[i]);};
   labels.add(update);
   b.setOnClickListener(v->{int selected=QsColorEffects.selected(read.get(),active),i=0;while(i<values.length-1&&values[i]!=selected)i++;
    new com.google.android.material.dialog.MaterialAlertDialogBuilder(a).setTitle(title).setSingleChoiceItems(names,i,(dialog,which)->{save.accept(QsColorEffects.select(read.get(),active,values[which]));refresh();dialog.dismiss();}).setNegativeButton(android.R.string.cancel,null).show();});
  }
  private LinearLayout group(LinearLayout parent){LinearLayout group=new LinearLayout(a);group.setOrientation(LinearLayout.VERTICAL);parent.addView(group);return group;}
- void colors(LinearLayout p){
+ void colors(LinearLayout p){tileColors(p);iconColors(p);labelColors(p);}
+ void tileColors(LinearLayout p){
   p.addView(text("Active tiles",20));effectChoice(p,true);
   LinearLayout activeSolid=group(p);color(activeSolid,"Active color",0,true);
   LinearLayout activeGradient=group(p);color(activeGradient,"First active color",7,false);
@@ -64,8 +65,9 @@ final class QsThemeEditor {
   LinearLayout glow=group(p);slider(glow,"Glow intensity",26,read.get().neonIntensity(),0,100);slider(glow,"Tile fill opacity",27,read.get().neonOpacity(),0,100);
   glow.addView(text("The second color is shared by gradients and dual neon. Glow can be combined with your selected tile style.",14));
   labels.add(()->glow.setVisibility(read.get().activeNeon()!=0||read.get().inactiveNeon()!=0?View.VISIBLE:View.GONE));
-  p.addView(text("Icons and labels",20));color(p,"Active icon color",2,true);color(p,"Inactive icon color",3,true);color(p,"Primary label color",4,true);color(p,"Secondary label color",5,true);
-  p.addView(text("Unavailable tiles keep their native colors.",14));refresh();
+  refresh();
  }
+ void iconColors(LinearLayout p){color(p,"Active icon color",2,true);color(p,"Inactive icon color",3,true);p.addView(text("Unavailable tiles keep their native colors.",14));refresh();}
+ void labelColors(LinearLayout p){color(p,"Primary label color",4,true);color(p,"Secondary label color",5,true);refresh();}
  void background(LinearLayout p){p.addView(text("Shade background",20));slider(p,"Shade blur",28,read.get().shadeBlur(),0,100);slider(p,"Shade tint opacity",29,read.get().shadeOpacity(),0,100);p.addView(text("Scales the native shade blur and background tint. 100% uses stock strength. Applies to the unlocked notification shade and Quick Settings.",14));p.addView(text("Upper QS background",20));toggle(p,"Enable upper QS background",9,read.get().header()!=0);color(p,"Background color",10,false);TextView current=text("",14);p.addView(current);labels.add(()->current.setText(read.get().image().isEmpty()?"Solid background selected":"Custom image selected · center crop"));button(p,"Choose background image").setOnClickListener(v->pick.run());button(p,"Use solid background").setOnClickListener(v->{save.accept(read.get().withImage(""));refresh();});slider(p,"Background opacity",12,read.get().opacity(),0,100);slider(p,"Dark overlay",13,read.get().dim(),0,100);slider(p,"Upper area height",14,read.get().height(),10,80);p.addView(text("Images are center-cropped into the upper QS area. Controls and notifications remain interactive. Enable this page after importing. Expansion and landscape need device testing.",14));refresh();}
 }

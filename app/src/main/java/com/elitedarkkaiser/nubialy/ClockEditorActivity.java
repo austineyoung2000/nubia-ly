@@ -65,6 +65,11 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private Slider spacingControl;
     private long saveGeneration;
     private boolean closed;
+    private long qsApplyGeneration;
+    private final android.os.Handler qsApplyHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.Set<String> pendingQsScopes=new java.util.LinkedHashSet<>();
+    private final Runnable flushQsChanges=this::applyPendingQsChanges;
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (!CompatibilityPolicy.isSupportedDevice(Build.MODEL, Build.DEVICE) || !CompatibilityPolicy.isSupportedSdk(Build.VERSION.SDK_INT)) { finish(); return; }
@@ -140,21 +145,25 @@ public final class ClockEditorActivity extends AppCompatActivity {
         gridControls(editorPanel("quick_settings","grid","Portrait grid"));
         qsLayoutControls();
         qsThemeEditor=new QsThemeEditor(this,()->qsTheme,value->{qsTheme=value;saveStatusBar();},()->{android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE);startActivityForResult(pick,PICK_QS_IMAGE);});
-        qsThemeEditor.colors(editorPanel("quick_settings","colors","Tile colors & effects"));
+        qsThemeEditor.tileColors(editorPanel("quick_settings","colors","Tile colors & effects"));
+        qsThemeEditor.iconColors(editorPanel("quick_settings","colors","Tile icon colors"));
+        qsThemeEditor.labelColors(editorPanel("quick_settings","colors","Tile label colors"));
         qsThemeEditor.clockFontPicker(()->startActivityForResult(new android.content.Intent(this,ClockFontPickerActivity.class).putExtra("selection",qsTheme.clockFont()).putExtra("target","QS header"),PICK_QS_CLOCK_FONT));
         qsThemeEditor.header(editorPanel("quick_settings","header","QS header"));
         qsThemeEditor.background(editorPanel("quick_settings","background","Shade & QS background"));
         if(!qsTheme.image().isEmpty()){String imageHash=qsTheme.image();worker.execute(()->{android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(QsImageStore.file(getApplicationContext(),imageHash).toString());runOnUiThread(()->{if(alive()){qsThemeEditor.image(bitmap,imageHash);for(EditorPreview preview:editorPreviews)preview.qsImage(bitmap,imageHash);}});});}
+        LinearLayout colorRoute=editorPanel("quick_settings","color_route","Colors and effects");colorRoute.addView(text("Tile colors, neon, icons and labels  ›",14,false));View colorRouteCard=(View)colorRoute.getParent();colorRouteCard.setClickable(true);colorRouteCard.setFocusable(true);colorRouteCard.setTag("qs-colors-route");colorRouteCard.setOnClickListener(v->pages.show("quick_settings","tab_colors"));
         LinearLayout stylePanel=editorPanel("quick_settings","style","Tile style");qsStyleControls(stylePanel);
         LinearLayout brightnessPanel=editorPanel("quick_settings","brightness","Brightness slider");paletteEditor.brightness(brightnessPanel);brightnessStyleControls(brightnessPanel);
         LinearLayout surfaces=editorPanel("quick_settings","tiles","Tile shapes");
-        surfaces.addView(text("Choose independent shapes for large and small tiles. Label appearance keeps tile actions unchanged. Press Apply to apply saved choices.",14,false));
-        MaterialButton oneui=button("Apply One UI-style look");surfaces.addView(oneui);statusControls.add(oneui);
-        surfaces.addView(text("One tap: pill large & small tiles, filled tile style and a denser 5-column grid. Tweak anything afterwards, then press Apply. Panel pull-down stays stock.",13,false));
-        oneui.setOnClickListener(v->{tileShape=4;largeTileShape=4;qsStyle=0;qsColumns=5;final StatusBarStyle value=currentStatusBar();enabled(false);worker.execute(()->{boolean saved=StatusBarPreferences.save(getApplicationContext(),value);runOnUiThread(()->{if(alive()){if(saved){finish();startActivity(new android.content.Intent(this,ClockEditorActivity.class).putExtra("surfaces",true).putExtra("section","quick_settings"));}else{enabled(true);saveStatus.setText("Could not apply the One UI-style preset.");}}});});});
+        surfaces.addView(text("Choose independent shapes for large and small tiles.",14,false));
+        LinearLayout presetsPanel=editorPanel("quick_settings","presets","Presets");
+        MaterialButton oneui=button("Apply One UI-style look");presetsPanel.addView(oneui);statusControls.add(oneui);
+        presetsPanel.addView(text("Sets pill tiles, filled style and a five-column grid.",13,false));
+        oneui.setOnClickListener(v->{tileShape=4;largeTileShape=4;qsStyle=0;qsColumns=5;saveStatusBar();Toast.makeText(this,"Preset selected",Toast.LENGTH_SHORT).show();});
         shapeControls(surfaces,"Large QS tiles",true);
         shapeControls(surfaces,"Small QS tiles",false);
-        surfaces.addView(text("Large QS tiles are the four wide tiles at the top. Small QS tiles are the tiles below brightness. Each group has its own shape. Press Apply to apply.",14,false));
+        surfaces.addView(text("Large QS tiles are the four wide tiles at the top. Small QS tiles are the tiles below brightness. Each group has its own shape.",14,false));
         LinearLayout labels=editorPanel("quick_settings","labels","Label styles");
         surfaceControls(labels,"Main labels",0);surfaceControls(labels,"Secondary labels",1);
         LinearLayout clock=editorPanel("lock_screen","clock","Clock appearance");surfaceControls(clock,"Clock",2);
@@ -223,7 +232,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         restore = button("Restore stock appearance");restore.setTag("editor-restore"); controls.addView(restore);
         enable.setOnClickListener(v -> applyScope(false));
         check.setOnClickListener(v -> request("status"));
-        restore.setOnClickListener(v -> applyScope(true));
+        restore.setOnClickListener(v -> {if(pages.section().equals("quick_settings")){qsApplyGeneration++;qsApplyHandler.removeCallbacks(flushQsChanges);pendingQsScopes.remove(pages.page());new MaterialAlertDialogBuilder(this).setTitle("Restore "+pages.title()+"?").setMessage("Return these settings to their native appearance.").setPositiveButton("Restore",(d,w)->applyScope(true)).setNegativeButton("Cancel",null).show();}else applyScope(true);});
         pages.onChange(()->{enable.setText("Apply "+pages.title());restore.setText("Restore");});
         pages.layout(enable,restore,saveStatus,(View)controls.getParent());
         previewStatus.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int before,int count){saveStatus.setText(s.toString().split("\\n",2)[0]);}public void afterTextChanged(android.text.Editable e){}});
@@ -257,8 +266,24 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private void saveStatusBar() {
         refreshEditorPreviews();
         final StatusBarStyle value=currentStatusBar();
-        worker.execute(()->{boolean saved=StatusBarPreferences.save(getApplicationContext(),value);runOnUiThread(()->{if(alive())saveStatus.setText(saved?"Style choices saved. Press Apply to apply.":"Status-bar selections could not be saved.");});});
+        final boolean qs=pages!=null&&"quick_settings".equals(pages.section());
+        final String scope=qs?pages.page():"";final long ticket=qsApplyGeneration;
+        worker.execute(()->{boolean saved=StatusBarPreferences.save(getApplicationContext(),value);runOnUiThread(()->{if(!alive())return;if(!saved)saveStatus.setText("Selections could not be saved.");else if(!qs)saveStatus.setText("Style choices saved. Press Apply to apply.");});});
+        if(qs&&ticket==qsApplyGeneration){pendingQsScopes.add(scope);qsApplyHandler.removeCallbacks(flushQsChanges);qsApplyHandler.postDelayed(flushQsChanges,500);}
     }
+    private void applyPendingQsChanges(){
+        if(pendingQsScopes.isEmpty()||!alive())return;
+        final java.util.Set<String> scopes=new java.util.LinkedHashSet<>(pendingQsScopes);pendingQsScopes.clear();
+        final var draft=new AppearanceScope.Snapshot(currentStatusBar(),iconColor,dateMode,new ClockSnapshot(selected,sizePercent,bold,seconds,italic,spacing,fontFamily,hidden));
+        worker.execute(()->{boolean done=false;try{
+            String id=GuardReader.inspectEnabled();boolean authority=RecoveryStore.enabledAllowed(getApplicationContext(),id);
+            var active=authority?new AppearanceScope.Snapshot(StatusBarPreferences.active(getApplicationContext(),id),StatusBarPreferences.activeColor(getApplicationContext(),id),StatusBarPreferences.activeDate(getApplicationContext(),id),StatusBarPreferences.activeClock(getApplicationContext(),id)):AppearanceScope.Snapshot.STOCK;
+            var result=active;for(String scope:scopes)result=AppearanceScope.merge("quick_settings",scope,result,draft);
+            done=(authority||RootGuardCommand.enableClock(android.os.SystemClock.elapsedRealtime()+8000))&&StatusBarPreferences.activate(getApplicationContext(),GuardReader.inspectEnabled(),result.bar(),result.color(),result.date(),result.clock())&&RecoveryStore.allowEnabled(getApplicationContext());
+        }catch(RuntimeException ignored){}final boolean success=done;
+        runOnUiThread(()->{if(!alive())return;if(success)client.enableSavedAppearance(result->{if(!alive())return;if(result.startsWith("Status-bar style: Enabled"))saveStatus.setText("Quick Settings updated.");else qsApplyFailed(scopes);});else qsApplyFailed(scopes);});});
+    }
+    private void qsApplyFailed(java.util.Set<String> scopes){pendingQsScopes.addAll(scopes);saveStatus.setText("Could not apply Quick Settings.");new MaterialAlertDialogBuilder(this).setTitle("Apply Quick Settings").setMessage("The change was saved but could not be applied. Check root, Vector and the recovery guard, then try again.").setPositiveButton("Apply",(d,w)->applyPendingQsChanges()).setNegativeButton("Later",null).show();}
     private void statusSwitch(LinearLayout box,String title,int flag) {
         var toggle=new com.google.android.material.materialswitch.MaterialSwitch(this);toggle.setText(title);toggle.setChecked((statusMask&flag)!=0);box.addView(toggle);statusControls.add(toggle);
         toggle.setOnCheckedChangeListener((v,checked)->{statusMask=checked?statusMask|flag:statusMask&~flag;saveStatusBar();});
@@ -321,7 +346,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
                     &&RecoveryStore.allowEnabled(getApplicationContext());
             }catch(RuntimeException unavailable){}
             final boolean done=allowed;runOnUiThread(()->{if(!alive())return;if(!done){enabled(true);previewStatus.setText("Could not apply this page. Check root, Recovery Guard and Vector.");return;}
-                client.enableSavedAppearance(result->{if(alive()){enabled(true);previewStatus.setText(title+(restoring?" restored. ":" enabled. ")+"Other pages unchanged.\n"+result);}});
+                client.enableSavedAppearance(result->{if(alive()){enabled(true);previewStatus.setText(title+(restoring?" restored. ":" enabled. ")+"Other areas unchanged.\n"+result);}});
             });
         });
     }
@@ -403,7 +428,8 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private MaterialButton button(String title) { MaterialButton button=new MaterialButton(this);button.setText(title);button.setAllCaps(false);button.setCornerRadius(dp(28));button.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));return button; }
     private int dp(int n) {return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override protected void onSaveInstanceState(Bundle state) { if(pages!=null){state.putString("editor_section",pages.section());state.putString("editor_page",pages.page());}state.putInt("selection", selected);super.onSaveInstanceState(state); }
-    @Override protected void onDestroy() {closed=true;if(client!=null)client.cancel();if(fingerprintClient!=null)fingerprintClient.cancel();worker.shutdown();super.onDestroy();}
+    @Override protected void onPause(){qsApplyHandler.removeCallbacks(flushQsChanges);applyPendingQsChanges();super.onPause();}
+    @Override protected void onDestroy() {qsApplyHandler.removeCallbacks(flushQsChanges);closed=true;if(client!=null)client.cancel();if(fingerprintClient!=null)fingerprintClient.cancel();worker.shutdown();super.onDestroy();}
     private void dateChoices(LinearLayout parent,String title,String[] labels,int component){
         parent.addView(text(title,15,true));ChipGroup group=new ChipGroup(this);group.setSingleSelection(true);parent.addView(group);
         int selected=switch(component){case 0->ClockDatePolicy.base(dateMode);case 1->ClockDatePolicy.position(dateMode);case 2->ClockDatePolicy.separator(dateMode);default->ClockDatePolicy.letterCase(dateMode);};
@@ -473,7 +499,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private void redrawClockFont(){if(lockFontPreview==null)return;var face=LockClockFonts.FACES[lockClockFont];lockFontPreview.setTypeface(android.graphics.Typeface.create(face.family(),face.style()));lockFontPicker.setText("Clock font styles · "+face.name());}
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){super.onActivityResult(request,result,data);if(request==PICK_QS_IMAGE&&result==RESULT_OK&&data!=null&&data.getData()!=null){android.net.Uri uri=data.getData();saveStatus.setText("Importing background…");worker.execute(()->{String hash=null,error=null;try{hash=QsImageStore.importImage(getApplicationContext(),uri);}catch(Exception failure){error=failure.getMessage();}String imported=hash,problem=error;android.graphics.Bitmap imagePreview=hash==null?null:android.graphics.BitmapFactory.decodeFile(QsImageStore.file(getApplicationContext(),hash).toString());runOnUiThread(()->{if(!alive())return;if(imported!=null){qsTheme=qsTheme.withImage(imported);qsThemeEditor.image(imagePreview,imported);for(EditorPreview preview:editorPreviews)preview.qsImage(imagePreview,imported);saveStatusBar();}else saveStatus.setText("Background import failed: "+problem);});});}if(request==PICK_QS_CLOCK_FONT&&result==RESULT_OK&&data!=null){int value=data.getIntExtra("selection",-1);if(LockClockFonts.valid(value)){qsTheme=qsTheme.with(21,value);qsThemeEditor.refresh();saveStatusBar();}}if(request==PICK_CLOCK_FONT&&result==RESULT_OK&&data!=null){int value=data.getIntExtra("selection",-1);if(LockClockFonts.valid(value)){lockClockFont=value;redrawClockFont();saveStatusBar();}}if(request==PICK_ANIMATION&&result==RESULT_OK&&data!=null){int value=data.getIntExtra("selection",-1);if(FingerprintAnimations.valid(value)){fingerprintAnimation=value;animationPicker.setText("Fingerprint animation · "+FingerprintAnimations.NAMES[value]);saveStatusBar();}}if(request==PICK_FINGERPRINT&&result==RESULT_OK&&data!=null){int value=data.getIntExtra("selection",-1);if(FingerprintStyles.valid(value)){fingerprintStyle=value;redrawFingerprint();saveStatusBar();}}}
     private void gridControls(LinearLayout parent){
-        parent.addView(text("Arrange the small tiles below brightness. These choices apply to the portrait paged panel; landscape has its own grid page and large text keeps stock layout. Apply affects the saved grid.",14,false));
+        parent.addView(text("Arrange the small tiles below brightness. These choices apply to the portrait paged panel; landscape has its own grid page and large text keeps stock layout. Changes apply automatically.",14,false));
         gridChoices(parent,true,new int[]{0,2,3,5},new String[]{"Stock","2 columns","3 columns","5 columns"});
         gridChoices(parent,false,new int[]{0,1,2,4,5,6},new String[]{"Stock","1 row","2 rows","4 rows","5 rows","6 rows"});
         parent.addView(text("Rows are a maximum: the phone may fit fewer when space is limited. Extra rows include matching expansion animations when the height allows. Five columns require enough width for stock-size tiles and spacing; narrower panels keep stock columns. Page count follows your tiles. The large-tile layout has its own page; tile order and tap actions remain native. Restore stock appearance or the guard Action restores the native grid.",14,false));
@@ -506,28 +532,12 @@ public final class ClockEditorActivity extends AppCompatActivity {
         Slider slider=new Slider(this);slider.setValueFrom(column?2:1);slider.setValueTo(column?5:6);slider.setStepSize(1);slider.setValue(stored==0?nativeValue:stored);slider.setTag(column?"qs-columns-slider":"qs-rows-slider");parent.addView(slider);statusControls.add(slider);
         slider.addOnChangeListener((v,value,user)->{{int n=(int)value;if(column)qsColumns=n==nativeValue?0:n;else qsRows=n==nativeValue?0:n;label.setText((column?"Columns: ":"Rows: ")+n);saveStatusBar();}});
     }
-    private void qsStyleControls(LinearLayout parent){
-        parent.addView(text("Choose a look for both large and small tiles. Styles follow native state colors and your separate shape choices.",14,false));
-        java.util.List<MaterialCardView> choices=new java.util.ArrayList<>();String[] names=QsTileEffects.NAMES;
-        LinearLayout row=null;boolean stacked=getResources().getConfiguration().fontScale>1.3f||getResources().getConfiguration().screenWidthDp<360;
-        for(int i=0;i<names.length;i++){final int value=i;if(stacked||i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);parent.addView(row);}MaterialCardView card=new MaterialCardView(this);card.setRadius(dp(24));card.setCardElevation(0);card.setCardBackgroundColor(getColor(R.color.surface_container_high));card.setClickable(true);card.setFocusable(true);card.setTag("qs-style:"+i);choices.add(card);statusControls.add(card);
-            LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER);body.setPadding(dp(12),dp(16),dp(12),dp(10));body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);body.addView(new QsStylePreview(this,i),new LinearLayout.LayoutParams(-1,dp(112)));TextView title=text(names[i],16,true);title.setGravity(Gravity.CENTER);body.addView(title);card.addView(body);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1);params.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(card,params);
-            card.setOnClickListener(v->{qsStyle=value;for(int n=0;n<choices.size();n++){MaterialCardView option=choices.get(n);option.setStrokeWidth(dp(n==value?3:0));option.setStrokeColor(getColor(R.color.primary));option.setSelected(n==value);option.setContentDescription(names[n]+(n==value?", selected":""));}saveStatusBar();});
-        }
-        for(int i=0;i<choices.size();i++){MaterialCardView card=choices.get(i);card.setStrokeWidth(dp(i==qsStyle?3:0));card.setStrokeColor(getColor(R.color.primary));card.setSelected(i==qsStyle);card.setContentDescription(names[i]+(i==qsStyle?", selected":""));}
+    private void compactChoice(LinearLayout parent,String label,String[] names,int initial,String tag,java.util.function.IntConsumer choose){
+        TextView row=text(label+"\n"+names[Math.max(0,Math.min(initial,names.length-1))]+"  ›",16,false);row.setPadding(dp(4),dp(14),dp(4),dp(14));row.setClickable(true);row.setFocusable(true);row.setTag(tag);parent.addView(row);statusControls.add(row);
+        row.setOnClickListener(v->new MaterialAlertDialogBuilder(this).setTitle(label).setSingleChoiceItems(names,-1,(dialog,which)->{choose.accept(which);row.setText(label+"\n"+names[which]+"  ›");saveStatusBar();dialog.dismiss();}).setNegativeButton("Cancel",null).show());
     }
-    private void brightnessStyleControls(LinearLayout parent){
-        parent.addView(text("Style the brightness track and its drag mirror. Thin keeps the full touch area. Press Apply to apply.",14,false));
-        java.util.List<MaterialCardView> choices=new java.util.ArrayList<>();String[] names=BrightnessEffects.NAMES;
-        LinearLayout row=null;boolean stacked=getResources().getConfiguration().fontScale>1.3f||getResources().getConfiguration().screenWidthDp<360;
-        for(int i=0;i<names.length;i++){final int value=i;if(stacked||i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);parent.addView(row);}MaterialCardView card=new MaterialCardView(this);card.setRadius(dp(24));card.setCardElevation(0);card.setCardBackgroundColor(getColor(R.color.surface_container_high));card.setClickable(true);card.setFocusable(true);card.setTag("brightness-style:"+i);choices.add(card);statusControls.add(card);
-            LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER);body.setPadding(dp(12),dp(16),dp(12),dp(10));body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);BrightnessStylePreview sample=new BrightnessStylePreview(this,i,()->palette);palettePreviews.add(sample);body.addView(sample,new LinearLayout.LayoutParams(-1,dp(72)));TextView title=text(names[i],16,true);title.setGravity(Gravity.CENTER);body.addView(title);card.addView(body);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1);params.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(card,params);
-            card.setOnClickListener(v->{brightnessStyle=value;for(int n=0;n<choices.size();n++){MaterialCardView option=choices.get(n);option.setStrokeWidth(dp(n==value?3:0));option.setStrokeColor(getColor(R.color.primary));option.setSelected(n==value);option.setContentDescription(names[n]+(n==value?", selected":""));}saveStatusBar();});
-        }
-        for(int i=0;i<choices.size();i++){MaterialCardView card=choices.get(i);card.setStrokeWidth(dp(i==brightnessStyle?3:0));card.setStrokeColor(getColor(R.color.primary));card.setSelected(i==brightnessStyle);card.setContentDescription(names[i]+(i==brightnessStyle?", selected":""));}
-    }
+    private void qsStyleControls(LinearLayout parent){compactChoice(parent,"Tile style",QsTileEffects.NAMES,qsStyle,"qs-style-choice",value->qsStyle=value);}
+    private void brightnessStyleControls(LinearLayout parent){compactChoice(parent,"Brightness style",BrightnessEffects.NAMES,brightnessStyle,"brightness-style-choice",value->brightnessStyle=value);}
     private void volumeStyleControls(LinearLayout parent){
         parent.addView(text("Choose a look for compatible sliders in the volume-button panel. Audio levels and controls stay stock. Press Apply to apply.",14,false));
         java.util.List<MaterialCardView> choices=new java.util.ArrayList<>();String[] names=VolumeEffects.NAMES;
@@ -566,6 +576,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
     }
     private void iconPackControls(LinearLayout parent,boolean quickSettings){
         SystemIconPacks.resources(getResources());
+        if(quickSettings){compactChoice(parent,"Icon pack",SystemIconPacks.NAMES,qsIconPack,"qs-iconpack-choice",value->qsIconPack=value);return;}
         parent.addView(text("Choose icons for this area only. Your separate Wi-Fi and mobile-signal styles take priority in the Status bar. Android keeps control of state and tint; unsupported icons stay stock. Press Apply to apply.",14,false));
         java.util.List<MaterialCardView> choices=new java.util.ArrayList<>();LinearLayout row=null;
         boolean stacked=getResources().getConfiguration().fontScale>1.3f||getResources().getConfiguration().screenWidthDp<360;
@@ -630,31 +641,11 @@ public final class ClockEditorActivity extends AppCompatActivity {
         for(int i=0;i<choices.size();i++){MaterialCardView card=choices.get(i);card.setStrokeWidth(dp(i==notificationStyle?3:0));card.setStrokeColor(getColor(R.color.primary));card.setSelected(i==notificationStyle);card.setContentDescription(names[i]+(i==notificationStyle?", selected":""));}
     }
     private void shapeControls(LinearLayout parent,String title,boolean large){
-        parent.addView(text(title,18,true));
-        String[] names={"Stock","Square","Rounded square","Leaf","Pill"};
-        java.util.List<MaterialCardView> cards=new java.util.ArrayList<>();
-        final Slider[] roundRef=new Slider[1];final TextView[] roundLabelRef=new TextView[1];
-        boolean stacked=getResources().getConfiguration().fontScale>1.3f||getResources().getConfiguration().screenWidthDp<360;
-        LinearLayout row=null;
-        for(int i=0;i<names.length;i++){
-            final int value=i;
-            if(stacked||i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);parent.addView(row,new LinearLayout.LayoutParams(-1,-2));}
-            MaterialCardView card=new MaterialCardView(this);card.setRadius(dp(24));card.setCardElevation(0);card.setCardBackgroundColor(getColor(R.color.surface_container_high));card.setClickable(true);card.setFocusable(true);card.setTag("tile-shape:"+(large?"large:":"small:")+value);
-            LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER);body.setPadding(dp(14),dp(16),dp(14),dp(10));body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            View sample=new View(this);GradientDrawable shape=new GradientDrawable();shape.setColor(getColor(R.color.primary));
-            if(i==3)shape.setCornerRadii(new float[]{dp(22),dp(22),dp(2),dp(2),dp(22),dp(22),dp(2),dp(2)});else shape.setCornerRadius(dp(i==1?2:i==2?12:i==4?24:28));sample.setBackground(shape);body.addView(sample,new LinearLayout.LayoutParams(dp(large?90:48),dp(48)));
-            TextView label=text(names[i],14,false);label.setGravity(Gravity.CENTER);body.addView(label);card.addView(body);cards.add(card);statusControls.add(card);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1);params.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(card,params);
-            card.setOnClickListener(v->{if(large)largeTileShape=value;else tileShape=value;for(int n=0;n<cards.size();n++){MaterialCardView option=cards.get(n);boolean checked=n==value;option.setStrokeWidth(dp(checked?3:0));option.setStrokeColor(getColor(R.color.primary));option.setSelected(checked);option.setContentDescription(names[n]+(checked?", selected":""));}if(roundRef[0]!=null){roundRef[0].setValue(0);roundLabelRef[0].setText("Custom roundness: off");}saveStatusBar();});
-        }
-        int selection=large?largeTileShape:tileShape;for(int i=0;i<cards.size();i++){MaterialCardView card=cards.get(i);card.setStrokeWidth(dp(i==selection?3:0));card.setStrokeColor(getColor(R.color.primary));card.setSelected(i==selection);card.setContentDescription(title+", "+names[i]+(i==selection?", selected":""));}
-        int currentShape=large?largeTileShape:tileShape;int custom0=currentShape>=100?currentShape-100:0;
-        TextView roundLabel=text(custom0==0?"Custom roundness: off":"Custom roundness: "+custom0+"%",15,true);parent.addView(roundLabel);roundLabelRef[0]=roundLabel;
-        Slider round=new Slider(this);round.setValueFrom(0);round.setValueTo(50);round.setStepSize(2);round.setValue(custom0);parent.addView(round);statusControls.add(round);roundRef[0]=round;
-        round.addOnChangeListener((sl,value,fromUser)->{if(!fromUser)return;int v=(int)value;
-            if(v>0){if(large)largeTileShape=100+v;else tileShape=100+v;for(MaterialCardView c:cards){c.setStrokeWidth(dp(0));c.setSelected(false);}}
-            else{if(large)largeTileShape=0;else tileShape=0;for(int n=0;n<cards.size();n++){MaterialCardView c=cards.get(n);boolean ck=n==0;c.setStrokeWidth(dp(ck?3:0));c.setStrokeColor(getColor(R.color.primary));c.setSelected(ck);}}
-            roundLabel.setText(v==0?"Custom roundness: off":"Custom roundness: "+v+"%");saveStatusBar();});
+        String[] names={"Stock","Square","Rounded square","Leaf","Pill"};int current=large?largeTileShape:tileShape;
+        compactChoice(parent,title,names,current>=100?0:current,"tile-shape:"+(large?"large":"small"),value->{if(large)largeTileShape=value;else tileShape=value;});
+        TextView label=text("Custom roundness: "+(current>=100?current-100:0)+"%",14,false);parent.addView(label);
+        Slider slider=new Slider(this);slider.setValueFrom(0);slider.setValueTo(50);slider.setStepSize(2);slider.setValue(current>=100?current-100:0);slider.setTag("qs-roundness:"+(large?"large":"small"));parent.addView(slider);statusControls.add(slider);
+        slider.addOnChangeListener((v,n,user)->{if(user){int shape=(int)n==0?0:100+(int)n;if(large)largeTileShape=shape;else tileShape=shape;label.setText("Custom roundness: "+(int)n+"%");saveStatusBar();}});
     }
     private SurfaceStyle currentSurfaces(){return new SurfaceStyle(surfaceHidden,surfaceAppearance[0],surfaceAppearance[1],surfaceAppearance[2],surfaceAppearance[3],surfacePosition[0],surfacePosition[1],surfacePosition[2],surfacePosition[3],tileShape,largeTileShape,widgetsHidden,fingerprintStyle,fingerprintHidden,lockClockFont,fingerprintAnimation,qsStyle,brightnessStyle,volumeStyle,notificationStyle,wifiStyle,signalStyle,powerStyle,notificationAppearance,notificationBehavior,chargingInfo,batteryStyle,batteryPercent,batteryCharge,notificationCount,notificationLimit,qsColumns,qsRows,qsOptions,iconPack,qsIconPack,qsTheme,palette).withFingerprintSpeed(fingerprintSpeed);}
     private void surfaceControls(LinearLayout parent,String title,int group){
