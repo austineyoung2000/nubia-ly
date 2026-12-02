@@ -112,7 +112,7 @@ final class QsAppearanceBackend {
   int mode=state==2?theme.activeNeon():theme.inactiveNeon();if(mode==0||theme.neonIntensity()==0)return null;
   int first=state==2&&theme.twoTone()!=0?theme.accent():state==2?theme.activeBackground():theme.inactiveBackground();
   if(first==0)first=theme.accent();int second=mode==2?theme.secondAccent():first;
-  return new int[]{first,second,theme.neonIntensity()};
+  return new int[]{first,second,theme.neonIntensity(),theme.neonOpacity()};
  }
  static boolean twoTone(){return allowed()&&theme.twoTone()!=0;}
  static boolean healthy(){return !active||!failed;}

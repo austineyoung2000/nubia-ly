@@ -23,7 +23,7 @@ public final class QsNeonRendererTest {
             tile.setCornerRadius(40);
             Bitmap image = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(image);
-            assertTrue(QsNeonRenderer.draw(canvas, tile, 1f, Color.GREEN, Color.GREEN, 100,
+            assertTrue(QsNeonRenderer.draw(canvas, tile, 1f, Color.GREEN, Color.GREEN, 100, 30,
                     () -> true, () -> tile.draw(canvas)));
             int center = image.getPixel(80, 80);
             assertEquals(76, Color.alpha(center), 5);

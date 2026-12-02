@@ -31,7 +31,7 @@ final class QsOutlineBackend {
                     QsOutlineRenderer.NativeDraw styled=()->{if(style==0||!QsTileEffects.draw(style,canvas,drawable,density,permitted,stock))stock.draw();};
                     int[] colors=neon?QsAppearanceBackend.neonParams(owner):null;
                     boolean rendered=colors!=null
-                        ?QsNeonRenderer.draw(canvas,drawable,density,colors[0],colors[1],colors[2],permitted,styled)
+                        ?QsNeonRenderer.draw(canvas,drawable,density,colors[0],colors[1],colors[2],colors[3],permitted,styled)
                         :style!=0&&QsTileEffects.draw(style,canvas,drawable,density,permitted,stock);
                     if(rendered)p.setResult(null);
                 }catch(Throwable unavailable){failed=true;invalidateOwners();}

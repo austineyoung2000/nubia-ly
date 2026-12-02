@@ -18,7 +18,6 @@ import java.util.function.BooleanSupplier;
 
 /** Draw-only neon decoration; never changes the native drawable or its state. */
 public final class QsNeonRenderer {
-    private static final int FILL_ALPHA = 76; // 30% opacity, independent of the outline and glow.
     private static final int MAX_BITMAP_BYTES = 4 * 1024 * 1024;
     private static final LruCache<String, Bitmap> CACHE = new LruCache<>(MAX_BITMAP_BYTES) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getAllocationByteCount(); }
@@ -27,11 +26,11 @@ public final class QsNeonRenderer {
     public static void clear() { CACHE.evictAll(); }
 
     public static boolean draw(Canvas canvas, GradientDrawable tile, float density,
-            int first, int second, int intensity, BooleanSupplier permitted,
+            int first, int second, int intensity, int opacity, BooleanSupplier permitted,
             QsOutlineRenderer.NativeDraw nativeDraw) throws Throwable {
         Rect bounds = tile.getBounds();
         if (!permitted.getAsBoolean() || bounds.isEmpty() || !Float.isFinite(density) || density <= 0
-                || intensity <= 0 || intensity > 100 || bounds.width() > 2048 || bounds.height() > 2048
+                || intensity <= 0 || intensity > 100 || opacity < 0 || opacity > 100 || bounds.width() > 2048 || bounds.height() > 2048
                 || (tile.getShape() != GradientDrawable.RECTANGLE && tile.getShape() != GradientDrawable.OVAL)) return false;
         float[] radii = tile.getCornerRadii();
         if (radii == null) { radii = new float[8]; Arrays.fill(radii, tile.getCornerRadius()); }
@@ -65,7 +64,7 @@ public final class QsNeonRenderer {
             if (!permitted.getAsBoolean()) return false;
             Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG); bitmapPaint.setAlpha(tile.getAlpha());
             canvas.drawBitmap(bitmap, null, extent, bitmapPaint);
-            int fillLayer = canvas.saveLayerAlpha(new RectF(bounds), FILL_ALPHA);
+            int fillLayer = canvas.saveLayerAlpha(new RectF(bounds), Math.round(opacity * 255f / 100f));
             try { nativeDraw.draw(); }
             finally { canvas.restoreToCount(fillLayer); }
             if (!permitted.getAsBoolean()) return false;

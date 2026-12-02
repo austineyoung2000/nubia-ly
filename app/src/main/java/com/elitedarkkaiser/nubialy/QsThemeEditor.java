@@ -61,7 +61,7 @@ final class QsThemeEditor {
   labels.add(()->inactiveColor.setVisibility(QsColorEffects.selected(read.get(),false)==QsColorEffects.NATIVE?View.GONE:View.VISIBLE));
   LinearLayout inactiveSecond=group(p);color(inactiveSecond,"Second color",8,false);
   labels.add(()->inactiveSecond.setVisibility(QsColorEffects.selected(read.get(),false)==QsColorEffects.DUAL_NEON?View.VISIBLE:View.GONE));
-  LinearLayout glow=group(p);slider(glow,"Glow intensity",26,read.get().neonIntensity(),0,100);
+  LinearLayout glow=group(p);slider(glow,"Glow intensity",26,read.get().neonIntensity(),0,100);slider(glow,"Tile fill opacity",27,read.get().neonOpacity(),0,100);
   glow.addView(text("The second color is shared by gradients and dual neon. Glow can be combined with your selected tile style.",14));
   labels.add(()->glow.setVisibility(read.get().activeNeon()!=0||read.get().inactiveNeon()!=0?View.VISIBLE:View.GONE));
   p.addView(text("Icons and labels",20));color(p,"Active icon color",2,true);color(p,"Inactive icon color",3,true);color(p,"Primary label color",4,true);color(p,"Secondary label color",5,true);
