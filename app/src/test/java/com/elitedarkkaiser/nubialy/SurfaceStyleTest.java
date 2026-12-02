@@ -2,6 +2,17 @@ package com.elitedarkkaiser.nubialy;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public final class SurfaceStyleTest {
+    @Test public void shadeSettingsMigrateAndStayScoped(){
+        var stock=SurfaceStyle.QsTheme.STOCK;
+        var selected=stock.with(28,40).with(29,20);
+        assertTrue(selected.valid());assertTrue(selected.any());assertEquals(selected,SurfaceStyle.QsTheme.decode(selected.encode()));
+        var fields=stock.encode().split(":",-1);String legacy=String.join(":",java.util.Arrays.copyOf(fields,28));
+        assertEquals(stock,SurfaceStyle.QsTheme.decode(legacy));
+        assertEquals(selected,SurfaceStyle.QsTheme.merge(stock,selected,"background"));
+        assertEquals(stock,SurfaceStyle.QsTheme.merge(stock,selected,"colors"));
+        assertFalse(stock.with(28,101).valid());assertFalse(stock.with(29,-1).valid());
+    }
+
     @Test public void notificationMigrationAndBounds(){for(int id=0;id<=5;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6").notificationStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,6"));}
 
     @Test public void volumeMigrationAndBounds(){for(int id=0;id<=6;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3").volumeStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,7"));}
