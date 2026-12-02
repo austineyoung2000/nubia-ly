@@ -153,6 +153,9 @@ public final class ClockEditorActivity extends AppCompatActivity {
         qsThemeEditor.background(editorPanel("quick_settings","background","Shade & QS background"));
         if(!qsTheme.image().isEmpty()){String imageHash=qsTheme.image();worker.execute(()->{android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(QsImageStore.file(getApplicationContext(),imageHash).toString());runOnUiThread(()->{if(alive()){qsThemeEditor.image(bitmap,imageHash);for(EditorPreview preview:editorPreviews)preview.qsImage(bitmap,imageHash);}});});}
         LinearLayout colorRoute=editorPanel("quick_settings","color_route","Colors and effects");colorRoute.addView(text("Tile colors, neon, icons and labels  ›",14,false));View colorRouteCard=(View)colorRoute.getParent();colorRouteCard.setClickable(true);colorRouteCard.setFocusable(true);colorRouteCard.setTag("qs-colors-route");colorRouteCard.setOnClickListener(v->pages.show("quick_settings","tab_colors"));
+        qsSectionRoute("layout_route","Tile layout and labels","Grid, arrangement and labels","tab_layout");
+        qsSectionRoute("brightness_route","Brightness slider","Style, colors and placement","tab_brightness");
+        qsSectionRoute("header_route","QS header","Clock, date and status icons","tab_header");
         LinearLayout stylePanel=editorPanel("quick_settings","style","Tile style");qsStyleControls(stylePanel);
         LinearLayout brightnessPanel=editorPanel("quick_settings","brightness","Brightness slider");paletteEditor.brightness(brightnessPanel);brightnessStyleControls(brightnessPanel);
         LinearLayout surfaces=editorPanel("quick_settings","tiles","Tile shapes");
@@ -403,6 +406,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setVisibility(View.VISIBLE);group.addView(body);open.setOnClickListener(v->{boolean show=body.getVisibility()!=View.VISIBLE;body.setVisibility(show?View.VISIBLE:View.GONE);open.setText(title+(show?"  ⌃":"  ›"));open.setContentDescription(title+". "+(show?"Collapse":"Expand")+" settings");});return body;
     }
     private LinearLayout editorPanel(String section,String page,String title){LinearLayout box=card(title);pages.register(section,page,title,(View)box.getParent());return box;}
+    private void qsSectionRoute(String key,String title,String summary,String target){LinearLayout panel=editorPanel("quick_settings",key,title);panel.addView(text(summary+"  ›",14,false));View card=(View)panel.getParent();card.setClickable(true);card.setFocusable(true);card.setTag("qs-route:"+target);card.setOnClickListener(v->pages.show("quick_settings",target));}
     private void editorOverview(String section,String title,String[][] items){
         LinearLayout preview=editorPanel(section,"preview",title+" preview");
         EditorPreview artwork=new EditorPreview(this,section,()->new EditorPreview.Draft(currentStatusBar(),selected,iconColor,sizePercent,bold,italic,hidden,fontFamily,spacing/100f));
