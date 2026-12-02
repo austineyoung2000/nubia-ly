@@ -20,8 +20,8 @@ android {
         targetSdk = 35
         buildConfigField("String", "BASELINE_FINGERPRINT", baselineLiteral("fingerprint"))
         buildConfigField("String", "BASELINE_SYSTEM_UI_SHA256", baselineLiteral("systemUiSha256"))
-        versionCode = 121
-        versionName = "1.2.7-qs-content-tint-test"
+        versionCode = 122
+        versionName = "1.2.8-qs-opacity-diagnostics-test"
 
     }
     signingConfigs {

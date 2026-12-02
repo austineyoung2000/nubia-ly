@@ -13,6 +13,9 @@ import de.robv.android.xposed.XposedHelpers;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Set;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.Locale;
 import java.util.WeakHashMap;
 
 /** Draw-scoped tint for the exact icon/label children of inspected Nubia QS tiles. */
@@ -20,6 +23,9 @@ final class QsContentTintBackend {
     private static XC_MethodHook.Unhook images, texts;
     private static final Set<View> seen=Collections.newSetFromMap(new WeakHashMap<>());
     private static int draws;
+    // One bounded sample per state and content role; no tile names or text.
+    private static final Map<String,String> samples=new TreeMap<>();
+    private static final Map<String,Long> sampleTimes=new TreeMap<>();
     private static String state="not installed";
     private QsContentTintBackend() {}
 
@@ -66,17 +72,39 @@ final class QsContentTintBackend {
                 int tileState=((Number)XposedHelpers.callMethod(current,"getLastState")).intValue();
                 if(tileState!=1&&tileState!=2)return 0;
                 if(child instanceof TextView) {
-                    if(XposedHelpers.callMethod(current,"getLabel")==child)return QsAppearanceBackend.contentColor(tileState,1);
-                    if(XposedHelpers.callMethod(current,"getSecondaryLabel")==child)return QsAppearanceBackend.contentColor(tileState,2);
+                    if(XposedHelpers.callMethod(current,"getLabel")==child)return sample(child,tileState,1);
+                    if(XposedHelpers.callMethod(current,"getSecondaryLabel")==child)return sample(child,tileState,2);
                 } else if(child instanceof ImageView) {
                     Object icon=XposedHelpers.callMethod(current,"getIcon");
-                    if(icon!=null&&XposedHelpers.callMethod(icon,"getIconView")==child)return QsAppearanceBackend.contentColor(tileState,0);
+                    if(icon!=null&&XposedHelpers.callMethod(icon,"getIconView")==child)return sample(child,tileState,0);
                 }
             } catch(Throwable ignored) { return 0; }
             return 0;
         }
         return 0;
     }
+    private static int sample(View child,int tileState,int part) {
+        int color=QsAppearanceBackend.contentColor(tileState,part);
+        if(color==0)return 0;
+        String key=(tileState==2?"active":"inactive")+"/"+(part==0?"icon":part==1?"primary":"secondary");
+        long now=android.os.SystemClock.uptimeMillis();
+        if(now-sampleTimes.getOrDefault(key,-1000L)<1000L)return color;
+        sampleTimes.put(key,now);
+        try {
+            float alpha=1f;View current=child;int depth=0;
+            while(current!=null&&depth++<16) {
+                alpha*=current.getAlpha();
+                current=current.getParent() instanceof View parent?parent:null;
+            }
+            String actual=child instanceof TextView text
+                    ?String.format(Locale.ROOT," textColor=#%08X paintAlpha=%d",text.getCurrentTextColor(),text.getPaint().getAlpha())
+                    :"";
+            samples.put(key,
+                    String.format(Locale.ROOT,"viewAlpha=%.3f ancestorProduct=%.3f%s",child.getAlpha(),alpha,actual));
+        }catch(Throwable ignored) { /* Keep styling functional if a measurement is unavailable. */ }
+        return color;
+    }
+    static void resetSamples(){samples.clear();sampleTimes.clear();}
     static void invalidateTile(View owner) {
         try {
             for(String getter:new String[]{"getLabel","getSecondaryLabel"}) {
@@ -88,5 +116,5 @@ final class QsContentTintBackend {
         } catch(Throwable ignored) { /* Unknown firmware retains native drawing. */ }
     }
     static void invalidate() {for(View v:new ArrayList<>(seen))if(v!=null)v.invalidate();}
-    static String status(){return "QS content tint: "+state+"; draw overrides="+draws+"; observed views="+seen.size()+".";}
+    static String status(){StringBuilder out=new StringBuilder("QS content tint: ").append(state).append("; draw overrides=").append(draws).append("; observed views=").append(seen.size()).append(". Recent alpha samples (view chain, not final pixels): ");if(samples.isEmpty())return out.append("none.").toString();for(var sample:samples.entrySet())out.append(sample.getKey()).append(' ').append(sample.getValue()).append("; ");return out.toString();}
 }
