@@ -37,9 +37,12 @@ public final class QsNeonRenderer {
         if (radii == null) { radii = new float[8]; Arrays.fill(radii, tile.getCornerRadius()); }
         if (radii.length != 8) return false;
         for (float radius : radii) if (!Float.isFinite(radius) || radius < 0) return false;
-        float blur = (2f + 14f * intensity / 100f) * density;
-        int padding = (int) Math.ceil(blur * 2f);
         int width = bounds.width(), height = bounds.height();
+        float spread = Math.min(6f * density, Math.min(width, height) * .08f);
+        // Keep the blur's falloff inside the shape-relative halo instead of cropping
+        // a much larger blur into a rectangle around small round tiles.
+        float blur = Math.max(.5f, spread * (.25f + .20f * intensity / 100f));
+        int padding = (int) Math.ceil(blur * 2f);
         int bw = Math.max(1, (int) Math.ceil((width + 2f * padding) * .5f));
         int bh = Math.max(1, (int) Math.ceil((height + 2f * padding) * .5f));
         if ((long) bw * bh * 4 > MAX_BITMAP_BYTES) return false;
@@ -61,8 +64,10 @@ public final class QsNeonRenderer {
         RectF extent = new RectF(bounds); extent.inset(-padding, -padding);
         // Bound the halo to the tile's current geometry, and feather any canvas clipping.
         // A drawable canvas can be clipped by the vendor's tile cell or parent container.
-        float spread = Math.min(6f * density, Math.min(width, height) * .08f);
         RectF haloBounds = new RectF(bounds); haloBounds.inset(-spread, -spread);
+        float[] expandedRadii = radii.clone();
+        for (int i = 0; i < expandedRadii.length; i++) expandedRadii[i] += spread;
+        Path haloShape = path(tile.getShape(), haloBounds, expandedRadii);
         Rect clipBounds = new Rect();
         if (!canvas.getClipBounds(clipBounds) || !haloBounds.intersect(new RectF(clipBounds))) return false;
         int saved = canvas.saveLayer(extent, null); boolean complete = false;
@@ -73,7 +78,7 @@ public final class QsNeonRenderer {
             int haloLayer = canvas.saveLayer(haloBounds, null);
             try {
                 int haloClip = canvas.save();
-                try { canvas.clipRect(haloBounds); canvas.clipOutPath(outside); canvas.drawBitmap(bitmap, null, extent, bitmapPaint); }
+                try { canvas.clipPath(haloShape); canvas.clipOutPath(outside); canvas.drawBitmap(bitmap, null, extent, bitmapPaint); }
                 finally { canvas.restoreToCount(haloClip); }
                 featherHalo(canvas, haloBounds, Math.min(3f * density, spread));
             } finally { canvas.restoreToCount(haloLayer); }
