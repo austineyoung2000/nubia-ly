@@ -17,10 +17,13 @@ public final class AppearanceEditorNavigationTest {
     @Test public void applyActionsFollowTheVisiblePage(){
         ShadowBuild.setModel("NX809J");var controller=Robolectric.buildActivity(ClockEditorActivity.class,new Intent().putExtra("section","quick_settings")).setup();
         var decor=controller.get().getWindow().getDecorView();var enable=(android.widget.TextView)decor.findViewWithTag("editor-enable");var restore=(android.widget.TextView)decor.findViewWithTag("editor-restore");
-        assertEquals("Apply Tiles",enable.getText().toString());
-        decor.findViewWithTag("editor-route:quick_settings:tiles").performClick();assertEquals("Apply Tiles",enable.getText().toString());assertEquals("Restore",restore.getText().toString());
-        assertEquals("Apply Tiles",enable.getText().toString());
-        assertNotNull(decor.findViewWithTag("qs-iconpack-style:1"));assertNotNull(decor.findViewWithTag("iconpack-style:1"));controller.pause().stop().destroy();
+        assertEquals("Apply Quick Settings",enable.getText().toString());
+        decor.findViewWithTag("editor-route:quick_settings:tiles").performClick();assertEquals("Apply Quick Settings",enable.getText().toString());assertEquals("Restore",restore.getText().toString());
+        assertEquals("Apply Quick Settings",enable.getText().toString());
+        assertNotNull(decor.findViewWithTag("qs-iconpack-choice"));assertNotNull(decor.findViewWithTag("iconpack-style:1"));controller.pause().stop().destroy();
+    }
+    @Test public void quickSettingsColorsOpenAndReturnToMain(){
+        ShadowBuild.setModel("NX809J");var controller=Robolectric.buildActivity(ClockEditorActivity.class,new Intent().putExtra("section","quick_settings")).setup();var activity=controller.get();var decor=activity.getWindow().getDecorView();EditorPages router=ReflectionHelpers.getField(activity,"pages");assertEquals("tab_main",router.page());assertNotNull(decor.findViewWithTag("qs-rising-illustration"));assertEquals(View.GONE,decor.findViewWithTag("editor-tabs").getVisibility());assertEquals(View.GONE,decor.findViewWithTag("editor-actions").getVisibility());decor.findViewWithTag("qs-colors-route").performClick();assertEquals("tab_colors",router.page());assertNull(decor.findViewWithTag("qs-rising-illustration"));activity.getOnBackPressedDispatcher().onBackPressed();assertFalse(activity.isFinishing());assertEquals("tab_main",router.page());assertNotNull(decor.findViewWithTag("qs-rising-illustration"));controller.pause().stop().destroy();
     }
     @Test public void everySectionOpensItsDetailPagesAndBackKeepsOverview(){
         ShadowBuild.setModel("NX809J");
@@ -37,15 +40,15 @@ public final class AppearanceEditorNavigationTest {
         ShadowBuild.setModel("NX809J");var controller=Robolectric.buildActivity(ClockEditorActivity.class,new Intent().putExtra("section","quick_settings")).setup();var activity=controller.get();
         var recovery=activity.getSharedPreferences("recovery",android.content.Context.MODE_PRIVATE);var before=recovery.getAll();
         activity.getWindow().getDecorView().findViewWithTag("editor-route:quick_settings:style").performClick();
-        activity.getWindow().getDecorView().findViewWithTag("qs-style:1").performClick();
+        activity.getWindow().getDecorView().findViewWithTag("qs-style-choice").performClick();((androidx.appcompat.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog()).getListView().performItemClick(null,1,1);
         java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(activity,"worker");worker.submit(()->{}).get(3,java.util.concurrent.TimeUnit.SECONDS);
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals(1,StatusBarPreferences.read(activity).surfaces().qsStyle());assertEquals(before,recovery.getAll());
-        EditorPages router=ReflectionHelpers.getField(activity,"pages");assertEquals("tab_tiles",router.page());controller.pause().stop().destroy();
+        EditorPages router=ReflectionHelpers.getField(activity,"pages");assertEquals("tab_main",router.page());controller.pause().stop().destroy();
     }
     @Test public void brightnessSelectionSavesOnlyADraft() throws Exception {
         ShadowBuild.setModel("NX809J");var controller=Robolectric.buildActivity(ClockEditorActivity.class,new Intent().putExtra("section","quick_settings")).setup();var activity=controller.get();
         var recovery=activity.getSharedPreferences("recovery",android.content.Context.MODE_PRIVATE);var before=recovery.getAll();
-        activity.getWindow().getDecorView().findViewWithTag("editor-route:quick_settings:brightness").performClick();activity.getWindow().getDecorView().findViewWithTag("brightness-style:3").performClick();
+        activity.getWindow().getDecorView().findViewWithTag("editor-route:quick_settings:brightness").performClick();activity.getWindow().getDecorView().findViewWithTag("brightness-style-choice").performClick();((androidx.appcompat.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog()).getListView().performItemClick(null,3,3);
         java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(activity,"worker");worker.submit(()->{}).get(3,java.util.concurrent.TimeUnit.SECONDS);org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertEquals(3,StatusBarPreferences.read(activity).surfaces().brightnessStyle());assertEquals(before,recovery.getAll());controller.pause().stop().destroy();
     }

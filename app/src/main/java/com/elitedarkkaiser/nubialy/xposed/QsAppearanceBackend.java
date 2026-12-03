@@ -121,7 +121,7 @@ final class QsAppearanceBackend {
  static boolean end(){boolean shadeOk=QsShadeBackend.end();generation++;restorePending|=active;active=false;theme=QsTheme.STOCK;QsHeaderAppearance.end();boolean ok=!restorePending||refreshColors();if(ok)restorePending=false;invalidate();return ok&&shadeOk;}
  static int[] neonParams(View owner){
   if(!allowed())return null;int state=tileStates.getOrDefault(owner,0);if(state!=1&&state!=2)return null;
-  int mode=state==2?theme.activeNeon():theme.inactiveNeon();if(mode==0||theme.neonIntensity()==0)return null;
+  int mode=state==2?theme.activeNeon():theme.inactiveNeon();if(mode==0)return null;
   int first=state==2&&theme.twoTone()!=0?theme.accent():state==2?theme.activeBackground():theme.inactiveBackground();
   if(first==0)first=theme.accent();int second=mode==2?theme.secondAccent():first;
   return new int[]{first,second,theme.neonIntensity(),theme.neonOpacity()};

@@ -28,8 +28,9 @@ final class QsOutlineBackend {
                     Canvas canvas=(Canvas)p.args[0];float density=owner.getResources().getDisplayMetrics().density;
                     java.util.function.BooleanSupplier permitted=()->active&&!failed&&generation==ticket&&eligible(owner,drawable)&&ClockColorBackend.authorized();
                     QsOutlineRenderer.NativeDraw stock=()->XposedBridge.invokeOriginalMethod(p.method,p.thisObject,p.args);
-                    QsOutlineRenderer.NativeDraw styled=()->{if(style==0||!QsTileEffects.draw(style,canvas,drawable,density,permitted,stock))stock.draw();};
                     int[] colors=neon?QsAppearanceBackend.neonParams(owner):null;
+                    QsOutlineRenderer.NativeDraw fill=()->QsNeonRenderer.drawFill(canvas,drawable,colors[0],colors[1]);
+                    QsOutlineRenderer.NativeDraw styled=()->{if(style==0||!QsTileEffects.draw(style,canvas,drawable,density,permitted,fill))fill.draw();};
                     boolean rendered=colors!=null
                         ?QsNeonRenderer.draw(canvas,drawable,density,colors[0],colors[1],colors[2],colors[3],permitted,styled)
                         :style!=0&&QsTileEffects.draw(style,canvas,drawable,density,permitted,stock);

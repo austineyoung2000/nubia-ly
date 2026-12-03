@@ -30,7 +30,7 @@ public final class QsNeonRenderer {
             QsOutlineRenderer.NativeDraw nativeDraw) throws Throwable {
         Rect bounds = tile.getBounds();
         if (!permitted.getAsBoolean() || bounds.isEmpty() || !Float.isFinite(density) || density <= 0
-                || intensity <= 0 || intensity > 100 || opacity < 0 || opacity > 100 || bounds.width() > 2048 || bounds.height() > 2048
+                || intensity < 0 || intensity > 100 || opacity < 0 || opacity > 100 || bounds.width() > 2048 || bounds.height() > 2048
                 || (tile.getShape() != GradientDrawable.RECTANGLE && tile.getShape() != GradientDrawable.OVAL)) return false;
         float[] radii = tile.getCornerRadii();
         if (radii == null) { radii = new float[8]; Arrays.fill(radii, tile.getCornerRadius()); }
@@ -50,8 +50,7 @@ public final class QsNeonRenderer {
             Canvas software = new Canvas(bitmap); software.scale(.5f, .5f); software.translate(padding, padding);
             Path local = path(tile.getShape(), new RectF(0, 0, width, height), radii);
             Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
-            glow.setStyle(Paint.Style.STROKE);
-            glow.setStrokeWidth(2f * density);
+            glow.setStyle(Paint.Style.FILL);
             glow.setMaskFilter(new BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL));
             glow.setShader(new LinearGradient(0, 0, Math.max(1, width), 0, first, second, Shader.TileMode.CLAMP));
             glow.setAlpha(intensity * 65 * 255 / 10000);
@@ -63,7 +62,10 @@ public final class QsNeonRenderer {
         try {
             if (!permitted.getAsBoolean()) return false;
             Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG); bitmapPaint.setAlpha(tile.getAlpha());
-            canvas.drawBitmap(bitmap, null, extent, bitmapPaint);
+            Path outside = path(tile.getShape(), new RectF(bounds), radii);
+            int haloClip = canvas.save();
+            try { canvas.clipOutPath(outside); canvas.drawBitmap(bitmap, null, extent, bitmapPaint); }
+            finally { canvas.restoreToCount(haloClip); }
             int fillLayer = canvas.saveLayerAlpha(new RectF(bounds), Math.round(opacity * 255f / 100f));
             try { nativeDraw.draw(); }
             finally { canvas.restoreToCount(fillLayer); }
@@ -88,6 +90,16 @@ public final class QsNeonRenderer {
             try { if (!complete) canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR); }
             finally { canvas.restoreToCount(saved); }
         }
+    }
+    /** Gradient base for the selected tile style, independent of fill opacity. */
+    public static void drawFill(Canvas canvas, GradientDrawable tile, int first, int second) {
+        Rect b = tile.getBounds();
+        float[] radii = tile.getCornerRadii();
+        if (radii == null) { radii = new float[8]; Arrays.fill(radii, tile.getCornerRadius()); }
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(b.left, b.top, b.right, b.top, first, second, Shader.TileMode.CLAMP));
+        paint.setAlpha(tile.getAlpha());
+        canvas.drawPath(path(tile.getShape(), new RectF(b), radii), paint);
     }
     private static Path path(int shape, RectF bounds, float[] radii) {
         Path path = new Path();
