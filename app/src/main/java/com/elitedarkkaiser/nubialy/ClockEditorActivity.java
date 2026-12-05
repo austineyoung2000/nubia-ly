@@ -644,6 +644,8 @@ public final class ClockEditorActivity extends AppCompatActivity {
     }
     private void notificationAppearanceControls(LinearLayout parent){
         paletteEditor.notifications(parent);
+        notificationEffectSlider(parent,"Text shadow strength",19,palette.notificationTextShadow());
+        parent.addView(text("Text shadow improves contrast on compatible notification text in the shade and on the lock screen. Set it to 0% for stock.",14,false));
         parent.addView(text("Adjust the compatible card background without fading text or actions. Some vendor surfaces may keep their stock appearance.",14,false));
         TextView label=text("",16,true);parent.addView(label);Slider opacity=new Slider(this);opacity.setValueFrom(50);opacity.setValueTo(100);opacity.setStepSize(5);int selectedOpacity=NotificationControls.opacity(notificationAppearance);opacity.setValue(selectedOpacity==0?100:selectedOpacity);parent.addView(opacity);statusControls.add(opacity);
         Runnable redraw=()->label.setText("Background opacity: "+(NotificationControls.opacity(notificationAppearance)==0?"Stock":NotificationControls.opacity(notificationAppearance)+"%"));redraw.run();opacity.addOnChangeListener((v,value,user)->{if(user){notificationAppearance=NotificationControls.encode((int)value,NotificationControls.corners(notificationAppearance));redraw.run();saveStatusBar();}});

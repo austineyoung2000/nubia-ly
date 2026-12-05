@@ -4,11 +4,20 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import java.util.function.BooleanSupplier;
 
-/** Draw-only adaptations of Rising's Outline, Neumorph and Thin slider treatments. */
+/** Draw-only slider treatments. The native progress drawable retains its clipping and level. */
 public final class BrightnessEffects {
-    public static final String[] NAMES={"Stock","Outline","Neumorph","Thin"};
+    public static final String[] NAMES={"Stock","Outline","Neumorph","Thin","Neon","Dual Neon","Glass"};
     private BrightnessEffects(){}
-    public static boolean draw(int style,Canvas canvas,GradientDrawable drawable,float density,BooleanSupplier allowed,QsOutlineRenderer.NativeDraw nativeDraw)throws Throwable{
+    public static boolean draw(int style,Canvas canvas,GradientDrawable drawable,float density,boolean fill,SurfaceStyle.Palette palette,BooleanSupplier allowed,QsOutlineRenderer.NativeDraw nativeDraw)throws Throwable{
+        if(style==4||style==5){
+            int first=fill?palette.first():(palette.brightnessTrack()==0?palette.first():palette.brightnessTrack());
+            int second=style==5?palette.second():first;
+            return QsNeonRenderer.draw(canvas,drawable,density,first,second,65,fill?80:35,allowed,nativeDraw);
+        }
+        if(style==6){
+            // Distinct opacity keeps the filled portion legible while both layers retain glass highlights.
+            return QsGlassRenderer.draw(canvas,drawable,density,fill?65:24,25,55,35,25,allowed);
+        }
         if(style==1){
             if(!allowed.getAsBoolean()||drawable.getBounds().isEmpty())return false;
             int saved=canvas.saveLayer(new RectF(drawable.getBounds()),null);boolean complete=false;
