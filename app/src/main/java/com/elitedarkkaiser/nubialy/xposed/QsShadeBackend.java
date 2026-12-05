@@ -45,7 +45,7 @@ final class QsShadeBackend {
     int radius=(Integer)p.args[2], color=(Integer)p.args[3];calls++;lastRadius=radius;lastColor=color;
     p.args[2]=scale(radius,blur);p.args[3]=(color&0x00ffffff)|(scale(color>>>24,opacity)<<24);changes++;
    }});
-   ready=true;message="Ready";
+   ready=true;message="Ready";QsShadeMaskBackend.install();
   }catch(Throwable e){if(outerHook!=null)outerHook.unhook();if(transactionHook!=null)transactionHook.unhook();failed=true;message="Unavailable: "+e.getClass().getSimpleName();}
  }
  static int scale(int value,int percent){return (int)(((long)value*percent+50)/100);}
@@ -55,6 +55,7 @@ final class QsShadeBackend {
   if(!ready||failed)throw new IllegalStateException(message);
   blur=newBlur;opacity=newOpacity;active=true;
   if(!reapply(false)){active=false;throw new IllegalStateException("Shade refresh failed");}
+  QsShadeMaskBackend.invalidate();
  }
  private static boolean reapply(boolean stock){
   Object owner=lastOwner.get(),root=lastRoot.get();
@@ -63,6 +64,8 @@ final class QsShadeBackend {
   catch(Throwable e){message="Shade refresh failed: "+e.getClass().getSimpleName();return false;}
   finally{restoring=false;}
  }
- static boolean end(){pending|=active;active=false;boolean ok=!pending||reapply(true);if(ok){pending=false;blur=opacity=100;}return ok;}
- static String status(){return "Shade controls: "+message+"; active="+active+"; blur="+blur+"%; tint opacity="+opacity+"%; transactions="+calls+"; overrides="+changes+"; last native radius="+lastRadius+"; native color="+String.format(java.util.Locale.ROOT,"#%08X",lastColor)+"; restore pending="+pending+". ";}
+ static int maskOpacity(){return active&&!restoring&&ClockColorBackend.authorized()&&QsAppearanceBackend.unlockedShade()?opacity:100;}
+ static boolean end(){pending|=active;active=false;boolean ok=!pending||reapply(true);if(ok){pending=false;blur=opacity=100;}QsShadeMaskBackend.invalidate();return ok;}
+ static String status(){return "Shade controls: "+message+"; active="+active+"; blur="+blur+"%; tint opacity="+opacity+"%; transactions="+calls+"; overrides="+changes+"; last native radius="+lastRadius+"; native color="+String.format(java.util.Locale.ROOT,"#%08X",lastColor)+"; restore pending="+pending+". "+QsShadeMaskBackend.status();}
 }
+
