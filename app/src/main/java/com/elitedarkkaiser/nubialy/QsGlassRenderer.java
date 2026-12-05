@@ -19,6 +19,19 @@ public final class QsGlassRenderer {
     public static boolean draw(Canvas canvas, GradientDrawable tile, float density,
             int opacity, int tint, int highlight, int reflection, int depth,
             BooleanSupplier allowed) {
+        return draw(canvas,tile,density,opacity,tint,highlight,reflection,depth,allowed,false);
+    }
+
+    /** Notification cards use a clearer rim, without changing tile or slider styling. */
+    public static boolean drawNotification(Canvas canvas, GradientDrawable card, float density,
+            int opacity, int tint, int highlight, int reflection, int depth,
+            BooleanSupplier allowed) {
+        return draw(canvas,card,density,opacity,tint,highlight,reflection,depth,allowed,true);
+    }
+
+    private static boolean draw(Canvas canvas, GradientDrawable tile, float density,
+            int opacity, int tint, int highlight, int reflection, int depth,
+            BooleanSupplier allowed, boolean notification) {
         if (!allowed.getAsBoolean() || !Float.isFinite(density) || density <= 0
                 || tile.getBounds().isEmpty() || (tile.getShape() != GradientDrawable.RECTANGLE
                 && tile.getShape() != GradientDrawable.OVAL)) return false;
@@ -48,13 +61,31 @@ public final class QsGlassRenderer {
             p.setShader(new LinearGradient(b.left,b.top,b.left,b.bottom,0x00000000,
                     Color.argb(depthAlpha,0,0,0),Shader.TileMode.CLAMP));
             canvas.drawPath(shape,p);p.setShader(null);
-            float stroke = Math.max(0.5f, 1.2f*unit);
-            Path inset = shape(tile,b,stroke/2f);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(stroke);
-            p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,
-                    Color.argb(Math.round(210*clamp(highlight)/100f),255,255,255),
-                    Color.argb(Math.round(60*clamp(highlight)/100f),255,255,255),Shader.TileMode.CLAMP));
-            canvas.drawPath(inset,p);
+            if(notification){
+                // A faint dark under-rim keeps the light edge visible on bright wallpaper.
+                // Both strokes follow native radii and remain inside the card's clipping path.
+                float strength=clamp(highlight)/100f;
+                float backingStroke=Math.max(0.5f,3f*unit);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(backingStroke);
+                p.setColor(Color.argb(Math.round(90*strength),0,0,0));
+                canvas.drawPath(shape(tile,b,backingStroke/2f),p);
+                float lightStroke=Math.max(0.5f,1.2f*unit);
+                p.setStrokeWidth(lightStroke);
+                p.setShader(new LinearGradient(b.left,b.top,b.left,b.bottom,
+                        new int[]{Color.argb(Math.round(235*strength),255,255,255),
+                                Color.argb(Math.round(155*strength),255,255,255),
+                                Color.argb(Math.round(225*strength),255,255,255)},
+                        new float[]{0f,0.5f,1f},Shader.TileMode.CLAMP));
+                canvas.drawPath(shape(tile,b,lightStroke),p);
+            }else{
+                float stroke = Math.max(0.5f, 1.2f*unit);
+                Path inset = shape(tile,b,stroke/2f);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(stroke);
+                p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,
+                        Color.argb(Math.round(210*clamp(highlight)/100f),255,255,255),
+                        Color.argb(Math.round(60*clamp(highlight)/100f),255,255,255),Shader.TileMode.CLAMP));
+                canvas.drawPath(inset,p);
+            }
             complete = allowed.getAsBoolean();
             return complete;
         } finally {

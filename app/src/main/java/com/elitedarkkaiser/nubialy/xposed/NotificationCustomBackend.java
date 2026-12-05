@@ -50,7 +50,7 @@ final class NotificationCustomBackend {
         try{XposedBridge.invokeOriginalMethod(d.method,d.thisObject,d.args);}finally{current.canvas().restoreToCount(nativeLayer);}
         int visible=NotificationControls.opacity(controls);int layer=current.canvas().saveLayerAlpha(bounds,visible==0?255:visible*255/100);
         boolean rendered;
-        try{rendered=style==8?QsGlassRenderer.draw(current.canvas(),proxy,density,opacity,tint,highlight,reflection,depth,allowed):QsNeonRenderer.draw(current.canvas(),proxy,density,a,b,glow,opacity,allowed,()->QsNeonRenderer.drawFill(current.canvas(),proxy,a,b));}finally{current.canvas().restoreToCount(layer);}
+        try{rendered=style==8?QsGlassRenderer.drawNotification(current.canvas(),proxy,density,opacity,tint,highlight,reflection,depth,allowed):QsNeonRenderer.draw(current.canvas(),proxy,density,a,b,glow,opacity,allowed,()->QsNeonRenderer.drawFill(current.canvas(),proxy,a,b));}finally{current.canvas().restoreToCount(layer);}
         if(rendered){draws++;d.setResult(null);}
        }catch(Throwable failure){exceptions++;/* fall through to native drawing */}
       }
