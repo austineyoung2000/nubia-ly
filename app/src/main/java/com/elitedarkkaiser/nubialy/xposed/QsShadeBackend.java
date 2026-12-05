@@ -13,7 +13,8 @@ final class QsShadeBackend {
  private static XC_MethodHook.Unhook outerHook, transactionHook, gradientHook;
  private static Method apply;
  private static boolean ready, active, failed, restoring, pending;
- private static int blur=100, opacity=100, calls, changes, lastRadius, lastColor, gradientCalls, gradientChanges, lastGradientRadius;
+ private static int blur=100, opacity=100, calls, changes, lastRadius, lastColor, gradientCalls, gradientChanges, lastGradientRadius, applySeen, applyAccepted, gradientSeen;
+ private static String applyReason="none", rootClass="none";
  private static WeakReference<Object> lastOwner=new WeakReference<>(null), lastRoot=new WeakReference<>(null);
  private static int lastNativeRadius; private static boolean lastOpaque;
  private static String message="Not installed";
@@ -33,7 +34,14 @@ final class QsShadeBackend {
    target.setAccessible(true);
    outerHook=XposedBridge.hookMethod(apply,new XC_MethodHook(){
     @Override protected void beforeHookedMethod(MethodHookParam p){
-     inShade.remove();if(Looper.myLooper()!=Looper.getMainLooper()||!shadeRoot(p.args[0]))return;
+     inShade.remove();applySeen++;
+     if(Looper.myLooper()!=Looper.getMainLooper()){applyReason="not main thread";return;}
+     if(!shadeRoot(p.args[0])){
+      applyReason="root rejected";
+      try{Object view=XposedHelpers.callMethod(p.args[0],"getView");rootClass=view==null?"null":view.getClass().getName();}catch(Throwable ignored){rootClass="unavailable";}
+      return;
+     }
+     applyAccepted++;applyReason="accepted";
      lastOwner=new WeakReference<>(p.thisObject);lastRoot=new WeakReference<>(p.args[0]);
      lastNativeRadius=(Integer)p.args[1];lastOpaque=(Boolean)p.args[2];
      if(!restoring&&active&&ClockColorBackend.authorized()&&QsAppearanceBackend.unlockedShade())inShade.set(Boolean.TRUE);
@@ -48,6 +56,7 @@ final class QsShadeBackend {
    Class<?> builder=XposedHelpers.findClass("android.view.SyncRtSurfaceTransactionApplier$SurfaceParams$Builder",loader);
    Method gradient=builder.getDeclaredMethod("withBackgroundBlur",int.class);
    gradientHook=XposedBridge.hookMethod(gradient,new XC_MethodHook(){@Override protected void beforeHookedMethod(MethodHookParam p){
+    gradientSeen++;
     if(!Boolean.TRUE.equals(inShade.get())||!active||!ClockColorBackend.authorized())return;
     int radius=(Integer)p.args[0];gradientCalls++;lastGradientRadius=radius;
     p.args[0]=scale(radius,blur);gradientChanges++;
@@ -73,6 +82,6 @@ final class QsShadeBackend {
  }
  static int maskOpacity(){return active&&!restoring&&ClockColorBackend.authorized()&&QsAppearanceBackend.unlockedShade()?opacity:100;}
  static boolean end(){pending|=active;active=false;boolean ok=!pending||reapply(true);if(ok){pending=false;blur=opacity=100;}QsShadeMaskBackend.invalidate();return ok;}
- static String status(){return "Shade controls: "+message+"; active="+active+"; blur="+blur+"%; tint opacity="+opacity+"%; transactions="+calls+"; overrides="+changes+"; last native radius="+lastRadius+"; native color="+String.format(java.util.Locale.ROOT,"#%08X",lastColor)+"; gradient calls="+gradientCalls+"; gradient overrides="+gradientChanges+"; last gradient radius="+lastGradientRadius+"; restore pending="+pending+". "+QsShadeMaskBackend.status();}
+ static String status(){return "Shade controls: "+message+"; active="+active+"; blur="+blur+"%; tint opacity="+opacity+"%; transactions="+calls+"; overrides="+changes+"; last native radius="+lastRadius+"; native color="+String.format(java.util.Locale.ROOT,"#%08X",lastColor)+"; apply seen="+applySeen+"; apply accepted="+applyAccepted+"; apply reason="+applyReason+"; root class="+rootClass+"; gradient seen="+gradientSeen+"; gradient calls="+gradientCalls+"; gradient overrides="+gradientChanges+"; last gradient radius="+lastGradientRadius+"; restore pending="+pending+". "+QsShadeMaskBackend.status();}
 }
 
