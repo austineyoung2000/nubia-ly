@@ -7,7 +7,7 @@ public final class EditorNavigation {
  case "status_bar"->new String[][]{{"tab_clock","Clock","typography,color,date"},{"tab_colors","Colors","colors"},{"tab_icons","Icons","icons,inventory"},{"tab_battery","Battery","battery"},{"tab_artwork","Artwork","iconpacks,connectivity"}};
  case "lock_screen"->new String[][]{{"tab_clock","Clock","clock,date,fonts"},{"tab_fingerprint","Fingerprint","fingerprint"},{"tab_widgets","Widgets","widgets"},{"tab_charging","Charging","charging"}};
  case "launcher"->new String[][]{{"icons","Icons","icons"},{"folders","Folders","folders"},{"grid","Grid","grid"},{"dock","Dock","dock"},{"artwork","Artwork","artwork"},{"indicator","Indicator","indicator"},{"tools","Tools","tools"}};
- case "notifications"->new String[][]{{"tab_styles","Styles","styles,appearance"},{"tab_controls","Controls","behavior,icons"}};
+ case "notifications"->new String[][]{{"tab_main","Notifications","behavior,icons"},{"tab_styles","Colors & Styles","styles,appearance"}};
  default->new String[][]{{"styles","Styles","styles"}};};}
  public static String tab(String section,String page){for(String[] t:tabs(section))if(t[0].equals(page)||java.util.Arrays.asList(t[2].split(",")).contains(page))return t[0];return tabs(section)[0][0];}
  public static String[] scopes(String section,String page){for(String[] t:tabs(section))if(t[0].equals(page))return t[2].split(",");return new String[]{page};}

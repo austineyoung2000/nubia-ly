@@ -13,7 +13,7 @@ public final class SurfaceStyleTest {
         assertFalse(stock.with(28,101).valid());assertFalse(stock.with(29,-1).valid());
     }
 
-    @Test public void notificationMigrationAndBounds(){for(int id=0;id<=5;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6").notificationStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,6"));}
+    @Test public void notificationMigrationAndBounds(){for(int id=0;id<=8;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6").notificationStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,9"));}
 
     @Test public void volumeMigrationAndBounds(){for(int id=0;id<=6;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3").volumeStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,7"));}
 
