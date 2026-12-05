@@ -25,7 +25,7 @@ public final class SidebarSurfaceDrawable extends Drawable implements Drawable.C
         RectF b=new RectF(getBounds());float[] radii=new float[8];Arrays.fill(radii,radius);
         int save=canvas.save();Path clip=new Path();clip.addRoundRect(b,radii,Path.Direction.CW);canvas.clipPath(clip);
         try{boolean handled=false;
-            if(surface>=1&&surface<=7)handled=QsTileEffects.draw(surface,canvas,tint,density,allowed,()->tint.draw(canvas));
+            if(surface>=1&&surface<=8)handled=QsTileEffects.draw(surface,canvas,tint,density,allowed,()->tint.draw(canvas));
             else if(surface>=101&&surface<=105)handled=NotificationEffects.draw(surface-100,canvas,b,radii,density,allowed,()->tint.draw(canvas));
             else if(surface>=201&&surface<=206)handled=VolumeEffects.draw(surface-200,canvas,b,radii,density,allowed,()->tint.draw(canvas));
             if(!handled)tint.draw(canvas);

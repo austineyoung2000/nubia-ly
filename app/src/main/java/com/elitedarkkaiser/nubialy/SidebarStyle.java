@@ -18,5 +18,5 @@ public record SidebarStyle(int color,int text,int opacity,int blur,int width,int
     public SidebarStyle withPack(String p){return new SidebarStyle(color,text,opacity,blur,width,height,columns,iconSize,corner,theme,p,apps,surface);}
     public SidebarStyle withApps(List<String> p){return new SidebarStyle(color,text,opacity,blur,width,height,columns,iconSize,corner,theme,iconPack,p,surface);}
     public SidebarStyle withSurface(int value){return new SidebarStyle(color,text,opacity,blur,width,height,columns,iconSize,corner,theme,iconPack,apps,value);}
-    public static boolean validSurface(int value){return value>=0&&value<=7||value>=101&&value<=105||value>=201&&value<=206||value>=300&&value<=302;}
+    public static boolean validSurface(int value){return value>=0&&value<=8||value>=101&&value<=105||value>=201&&value<=206||value>=300&&value<=302;}
 }

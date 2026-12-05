@@ -145,6 +145,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         gridControls(editorPanel("quick_settings","grid","Portrait grid"));
         qsLayoutControls();
         qsThemeEditor=new QsThemeEditor(this,()->qsTheme,value->{qsTheme=value;saveStatusBar();},()->{android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE);startActivityForResult(pick,PICK_QS_IMAGE);});
+        qsThemeEditor.tileStyleSupplier(()->qsStyle);
         qsThemeEditor.tileColors(editorPanel("quick_settings","colors","Tile colors & effects"));
         qsThemeEditor.iconColors(editorPanel("quick_settings","colors","Tile icon colors"));
         qsThemeEditor.labelColors(editorPanel("quick_settings","colors","Tile label colors"));
@@ -548,7 +549,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         TextView row=text(label+"\n"+names[Math.max(0,Math.min(initial,names.length-1))]+"  ›",16,false);row.setPadding(dp(4),dp(14),dp(4),dp(14));row.setClickable(true);row.setFocusable(true);row.setTag(tag);parent.addView(row);statusControls.add(row);
         row.setOnClickListener(v->new MaterialAlertDialogBuilder(this).setTitle(label).setSingleChoiceItems(names,-1,(dialog,which)->{choose.accept(which);row.setText(label+"\n"+names[which]+"  ›");saveStatusBar();dialog.dismiss();}).setNegativeButton("Cancel",null).show());
     }
-    private void qsStyleControls(LinearLayout parent){compactChoice(parent,"Tile style",QsTileEffects.NAMES,qsStyle,"qs-style-choice",value->qsStyle=value);}
+    private void qsStyleControls(LinearLayout parent){compactChoice(parent,"Tile style",QsTileEffects.NAMES,qsStyle,"qs-style-choice",value->{qsStyle=value;qsThemeEditor.refresh();});}
     private void brightnessStyleControls(LinearLayout parent){compactChoice(parent,"Brightness style",BrightnessEffects.NAMES,brightnessStyle,"brightness-style-choice",value->brightnessStyle=value);}
     private void volumeStyleControls(LinearLayout parent){
         parent.addView(text("Choose a look for compatible sliders in the volume-button panel. Audio levels and controls stay stock. Press Apply to apply.",14,false));

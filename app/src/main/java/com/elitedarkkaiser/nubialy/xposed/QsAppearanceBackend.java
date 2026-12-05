@@ -119,6 +119,7 @@ final class QsAppearanceBackend {
  static void observe(View view){String n=view.getClass().getName();if(n.equals("com.zte.qs.tileimpl.QSTileViewWide")||n.equals("com.zte.qs.tileimpl.QSTileViewCircle"))tiles.add(view);}
  private static boolean refreshColors(){boolean ok=true;for(View tile:new ArrayList<>(tiles))if(tile!=null&&tile.isAttachedToWindow())try{XposedHelpers.callMethod(tile,"updateColors");QsContentTintBackend.invalidateTile(tile);tile.invalidate();}catch(Throwable error){ok=false;message="Tile color refresh failed: "+error.getClass().getSimpleName();}return ok;}
  static boolean end(){boolean shadeOk=QsShadeBackend.end();generation++;restorePending|=active;active=false;theme=QsTheme.STOCK;QsHeaderAppearance.end();boolean ok=!restorePending||refreshColors();if(ok)restorePending=false;invalidate();return ok&&shadeOk;}
+ static int tileState(View owner){return tileStates.getOrDefault(owner,0);}
  static int[] neonParams(View owner){
   if(!allowed())return null;int state=tileStates.getOrDefault(owner,0);if(state!=1&&state!=2)return null;
   int mode=state==2?theme.activeNeon():theme.inactiveNeon();if(mode==0)return null;
