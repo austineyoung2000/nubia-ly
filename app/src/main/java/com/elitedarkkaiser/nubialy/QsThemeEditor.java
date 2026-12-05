@@ -12,6 +12,8 @@ import java.util.function.*;
 /** Focused pages share the established hex/RGB picker and one parent draft/save worker. */
 final class QsThemeEditor {
  private final AppCompatActivity a;private final Supplier<QsTheme> read;private final Consumer<QsTheme> save;private final Runnable pick;
+ private IntSupplier tileStyle=()->0;
+ void tileStyleSupplier(IntSupplier supplier){tileStyle=supplier;}
  private Runnable chooseClockFont=()->{};void clockFontPicker(Runnable picker){chooseClockFont=picker;}
  private Bitmap previewImage;private String previewHash="";
  void image(Bitmap bitmap,String hash){previewImage=bitmap;previewHash=hash;refresh();}
@@ -70,7 +72,14 @@ final class QsThemeEditor {
  void iconColors(LinearLayout p){color(p,"Active icon color",2,true);color(p,"Inactive icon color",3,true);p.addView(text("Unavailable tiles keep their native colors.",14));refresh();}
  void labelColors(LinearLayout p){color(p,"Primary label color",4,true);color(p,"Secondary label color",5,true);refresh();}
  void background(LinearLayout p){shade(p);upperBackground(p);}
- void shade(LinearLayout p){slider(p,"Shade tint opacity",29,read.get().shadeOpacity(),0,100);slider(p,"Backdrop blur strength",28,read.get().shadeBlur(),0,100);refresh();}
+ void shade(LinearLayout p){slider(p,"Shade tint opacity",29,read.get().shadeOpacity(),0,100);slider(p,"Backdrop blur strength",28,read.get().shadeBlur(),0,100);
+  LinearLayout glass=group(p);glass.setTag("qs-glass-options");glass.addView(text("Glass tiles",20));
+  slider(glass,"Glass opacity",30,read.get().glassOpacity(),0,100);
+  slider(glass,"Glass tint strength",31,read.get().glassTint(),0,100);
+  slider(glass,"Edge highlight",32,read.get().glassHighlight(),0,100);
+  slider(glass,"Reflection",33,read.get().glassReflection(),0,100);
+  slider(glass,"Glass depth",34,read.get().glassDepth(),0,100);
+  labels.add(()->glass.setVisibility(tileStyle.getAsInt()==8?View.VISIBLE:View.GONE));refresh();}
  void upperBackground(LinearLayout p){
   toggle(p,"Enable upper QS background",9,read.get().header()!=0);LinearLayout options=group(p);options.setTag("qs-upper-background-options");labels.add(()->options.setVisibility(read.get().header()!=0?View.VISIBLE:View.GONE));color(options,"Background color",10,false);
   TextView imageRow=text("Background image",15);imageRow.setPadding(0,dp(12),0,dp(12));imageRow.setClickable(true);imageRow.setFocusable(true);imageRow.setTag("qs-image-choice");options.addView(imageRow);

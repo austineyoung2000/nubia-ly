@@ -5,6 +5,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
 import android.view.ViewGroup;
 import com.elitedarkkaiser.nubialy.QsTileEffects;
+import com.elitedarkkaiser.nubialy.QsGlassRenderer;
+import com.elitedarkkaiser.nubialy.SurfaceStyle.QsTheme;
 import com.elitedarkkaiser.nubialy.QsNeonRenderer;
 import com.elitedarkkaiser.nubialy.QsOutlineRenderer;
 import de.robv.android.xposed.*;
@@ -17,7 +19,8 @@ final class QsOutlineBackend {
     private static final Map<GradientDrawable,WeakReference<ViewGroup>> owners=new WeakHashMap<>();
     private static XC_MethodHook.Unhook hook;private static boolean active,failed;private static long generation;private static int selectedStyle;
     static void begin(int style){begin(style,false);}
-    static void begin(int style,boolean neon){if(style<0||style>7)throw new IllegalArgumentException();if(!end())throw new IllegalStateException("QS outline cleanup failed");selectedStyle=style;if(style==0&&!neon)return;
+    static void begin(int style,boolean neon){begin(style,neon,QsTheme.STOCK);}
+    static void begin(int style,boolean neon,QsTheme theme){if(style<0||style>8)throw new IllegalArgumentException();if(!end())throw new IllegalStateException("QS outline cleanup failed");selectedStyle=style;if(style==0&&!neon)return;
         final long ticket=++generation;
         try{hook=XposedHelpers.findAndHookMethod(GradientDrawable.class,"draw",Canvas.class,new XC_MethodHook(){
             @Override protected void beforeHookedMethod(MethodHookParam p){
@@ -28,6 +31,13 @@ final class QsOutlineBackend {
                     Canvas canvas=(Canvas)p.args[0];float density=owner.getResources().getDisplayMetrics().density;
                     java.util.function.BooleanSupplier permitted=()->active&&!failed&&generation==ticket&&eligible(owner,drawable)&&ClockColorBackend.authorized();
                     QsOutlineRenderer.NativeDraw stock=()->XposedBridge.invokeOriginalMethod(p.method,p.thisObject,p.args);
+                    if(style==8){
+                        int state=QsAppearanceBackend.tileState(owner);
+                        if(state!=1&&state!=2)return;
+                        boolean rendered=QsGlassRenderer.draw(canvas,drawable,density,theme.glassOpacity(),theme.glassTint(),theme.glassHighlight(),theme.glassReflection(),theme.glassDepth(),permitted);
+                        if(rendered)p.setResult(null);
+                        return;
+                    }
                     int[] colors=neon?QsAppearanceBackend.neonParams(owner):null;
                     QsOutlineRenderer.NativeDraw fill=()->QsNeonRenderer.drawFill(canvas,drawable,colors[0],colors[1]);
                     QsOutlineRenderer.NativeDraw styled=()->{if(style==0||!QsTileEffects.draw(style,canvas,drawable,density,permitted,fill))fill.draw();};

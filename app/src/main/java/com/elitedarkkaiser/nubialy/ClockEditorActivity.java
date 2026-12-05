@@ -66,6 +66,10 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private long saveGeneration;
     private boolean closed;
     private long qsApplyGeneration;
+    private long notificationApplyGeneration;
+    private final android.os.Handler notificationApplyHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.Set<String> pendingNotificationScopes=new java.util.LinkedHashSet<>();
+    private final Runnable flushNotificationChanges=this::applyPendingNotificationChanges;
     private final android.os.Handler qsApplyHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.Set<String> pendingQsScopes=new java.util.LinkedHashSet<>();
     private final Runnable flushQsChanges=this::applyPendingQsChanges;
@@ -136,7 +140,8 @@ public final class ClockEditorActivity extends AppCompatActivity {
         iconPackControls(editorPanel("quick_settings","iconpacks","Icon packs"),true);
         connectivityControls(editorPanel("status_bar","connectivity","Wi-Fi & mobile signal"));
         visualStyleChoices(editorPanel("power_menu","styles","Power-menu styles"),"power");
-        notificationAppearanceControls(editorPanel("notifications","appearance","Appearance controls"));
+        notificationAppearanceControls(editorPanel("notifications","appearance","Card colors & appearance"));
+        LinearLayout notificationRoute=editorPanel("notifications","notification_style_route","Colors & Styles");notificationRoute.addView(text("Card styles, colors and effects  ›",14,false));View notificationRouteCard=(View)notificationRoute.getParent();notificationRouteCard.setClickable(true);notificationRouteCard.setFocusable(true);notificationRouteCard.setTag("notification-style-route");notificationRouteCard.setOnClickListener(v->pages.show("notifications","tab_styles"));
         notificationIconControls(editorPanel("notifications","icons","Counts & icon limits"));
         notificationBehaviorControls(editorPanel("notifications","behavior","Notification controls"));
         chargingControls(editorPanel("lock_screen","charging","Charging information"));
@@ -145,6 +150,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         gridControls(editorPanel("quick_settings","grid","Portrait grid"));
         qsLayoutControls();
         qsThemeEditor=new QsThemeEditor(this,()->qsTheme,value->{qsTheme=value;saveStatusBar();},()->{android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE);startActivityForResult(pick,PICK_QS_IMAGE);});
+        qsThemeEditor.tileStyleSupplier(()->qsStyle);
         qsThemeEditor.tileColors(editorPanel("quick_settings","colors","Tile colors & effects"));
         qsThemeEditor.iconColors(editorPanel("quick_settings","colors","Tile icon colors"));
         qsThemeEditor.labelColors(editorPanel("quick_settings","colors","Tile label colors"));
@@ -153,7 +159,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         qsThemeEditor.shade(editorPanel("quick_settings","background","QS background"));
         qsThemeEditor.upperBackground(editorPanel("quick_settings","background","Upper QS background"));
         if(!qsTheme.image().isEmpty()){String imageHash=qsTheme.image();worker.execute(()->{android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(QsImageStore.file(getApplicationContext(),imageHash).toString());runOnUiThread(()->{if(alive()){qsThemeEditor.image(bitmap,imageHash);for(EditorPreview preview:editorPreviews)preview.qsImage(bitmap,imageHash);}});});}
-        LinearLayout colorRoute=editorPanel("quick_settings","color_route","Colors and effects");colorRoute.addView(text("Color and appearance",16,false));colorRoute.addView(text("Tile colors, neon, icons and labels  ›",13,false));View colorRouteCard=(View)colorRoute.getParent();colorRouteCard.setClickable(true);colorRouteCard.setFocusable(true);colorRouteCard.setTag("qs-colors-route");colorRouteCard.setOnClickListener(v->pages.show("quick_settings","tab_colors"));
+        LinearLayout colorRoute=editorPanel("quick_settings","color_route","Colors & Styles");colorRoute.addView(text("Colors & Styles",16,false));colorRoute.addView(text("Tile styles, colors, icons and labels  ›",13,false));View colorRouteCard=(View)colorRoute.getParent();colorRouteCard.setClickable(true);colorRouteCard.setFocusable(true);colorRouteCard.setTag("qs-colors-route");colorRouteCard.setOnClickListener(v->pages.show("quick_settings","tab_colors"));
         qsSectionRoute("layout_route","Tile layout and labels","Grid, arrangement and labels","tab_layout");
         qsSectionRoute("brightness_route","Brightness slider","Style, colors and placement","tab_brightness");
         qsSectionRoute("header_route","QS header","Clock, date and status icons","tab_header");
@@ -236,7 +242,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         restore = button("Restore stock appearance");restore.setTag("editor-restore"); controls.addView(restore);
         enable.setOnClickListener(v -> applyScope(false));
         check.setOnClickListener(v -> request("status"));
-        restore.setOnClickListener(v -> {if(pages.section().equals("quick_settings")){qsApplyGeneration++;qsApplyHandler.removeCallbacks(flushQsChanges);pendingQsScopes.remove(pages.page());new MaterialAlertDialogBuilder(this).setTitle("Restore "+pages.title()+"?").setMessage("Return these settings to their native appearance.").setPositiveButton("Restore",(d,w)->applyScope(true)).setNegativeButton("Cancel",null).show();}else applyScope(true);});
+        restore.setOnClickListener(v -> {if(pages.section().equals("notifications")){notificationApplyGeneration++;notificationApplyHandler.removeCallbacks(flushNotificationChanges);pendingNotificationScopes.remove(pages.page());if(!pendingNotificationScopes.isEmpty())notificationApplyHandler.postDelayed(flushNotificationChanges,500);new MaterialAlertDialogBuilder(this).setTitle("Restore "+pages.title()+"?").setMessage("Return these settings to their native appearance.").setPositiveButton("Restore",(d,w)->applyScope(true)).setNegativeButton("Cancel",null).show();}else if(pages.section().equals("quick_settings")){qsApplyGeneration++;qsApplyHandler.removeCallbacks(flushQsChanges);pendingQsScopes.remove(pages.page());new MaterialAlertDialogBuilder(this).setTitle("Restore "+pages.title()+"?").setMessage("Return these settings to their native appearance.").setPositiveButton("Restore",(d,w)->applyScope(true)).setNegativeButton("Cancel",null).show();}else applyScope(true);});
         pages.onChange(()->{enable.setText("Apply "+pages.title());restore.setText("Restore");});
         pages.layout(enable,restore,saveStatus,(View)controls.getParent());
         previewStatus.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int before,int count){saveStatus.setText(s.toString().split("\\n",2)[0]);}public void afterTextChanged(android.text.Editable e){}});
@@ -271,9 +277,11 @@ public final class ClockEditorActivity extends AppCompatActivity {
         refreshEditorPreviews();
         final StatusBarStyle value=currentStatusBar();
         final boolean qs=pages!=null&&"quick_settings".equals(pages.section());
-        final String scope=qs?pages.page():"";final long ticket=qsApplyGeneration;
-        worker.execute(()->{boolean saved=StatusBarPreferences.save(getApplicationContext(),value);runOnUiThread(()->{if(!alive())return;if(!saved)saveStatus.setText("Selections could not be saved.");else if(!qs)saveStatus.setText("Style choices saved. Press Apply to apply.");});});
+        final boolean notifications=pages!=null&&"notifications".equals(pages.section());
+        final String scope=(qs||notifications)?pages.page():"";final long ticket=qsApplyGeneration; final long notificationTicket=notificationApplyGeneration;
+        worker.execute(()->{boolean saved=StatusBarPreferences.save(getApplicationContext(),value);runOnUiThread(()->{if(!alive())return;if(!saved)saveStatus.setText("Selections could not be saved.");else if(!qs&&!notifications)saveStatus.setText("Style choices saved. Press Apply to apply.");});});
         if(qs&&ticket==qsApplyGeneration){pendingQsScopes.add(scope);qsApplyHandler.removeCallbacks(flushQsChanges);qsApplyHandler.postDelayed(flushQsChanges,500);}
+        if(notifications&&notificationTicket==notificationApplyGeneration){pendingNotificationScopes.add(scope);notificationApplyHandler.removeCallbacks(flushNotificationChanges);notificationApplyHandler.postDelayed(flushNotificationChanges,500);}
     }
     private void applyPendingQsChanges(){
         if(pendingQsScopes.isEmpty()||!alive())return;
@@ -287,6 +295,19 @@ public final class ClockEditorActivity extends AppCompatActivity {
         }catch(RuntimeException ignored){}final boolean success=done;
         runOnUiThread(()->{if(!alive())return;if(success)client.enableSavedAppearance(result->{if(!alive())return;if(result.startsWith("Status-bar style: Enabled"))saveStatus.setText("Quick Settings updated.");else qsApplyFailed(scopes);});else qsApplyFailed(scopes);});});
     }
+    private void applyPendingNotificationChanges(){
+        if(pendingNotificationScopes.isEmpty()||!alive())return;
+        final java.util.Set<String> scopes=new java.util.LinkedHashSet<>(pendingNotificationScopes);pendingNotificationScopes.clear();
+        final var draft=new AppearanceScope.Snapshot(currentStatusBar(),iconColor,dateMode,new ClockSnapshot(selected,sizePercent,bold,seconds,italic,spacing,fontFamily,hidden));
+        worker.execute(()->{boolean done=false;try{
+            String id=GuardReader.inspectEnabled();boolean authority=RecoveryStore.enabledAllowed(getApplicationContext(),id);
+            var active=authority?new AppearanceScope.Snapshot(StatusBarPreferences.active(getApplicationContext(),id),StatusBarPreferences.activeColor(getApplicationContext(),id),StatusBarPreferences.activeDate(getApplicationContext(),id),StatusBarPreferences.activeClock(getApplicationContext(),id)):AppearanceScope.Snapshot.STOCK;
+            var result=active;for(String scope:scopes)result=AppearanceScope.merge("notifications",scope,result,draft);
+            done=(authority||RootGuardCommand.enableClock(android.os.SystemClock.elapsedRealtime()+8000))&&StatusBarPreferences.activate(getApplicationContext(),GuardReader.inspectEnabled(),result.bar(),result.color(),result.date(),result.clock())&&RecoveryStore.allowEnabled(getApplicationContext());
+        }catch(RuntimeException ignored){}final boolean success=done;
+        runOnUiThread(()->{if(!alive())return;if(success)client.enableSavedAppearance(result->{if(!alive())return;if(result.startsWith("Status-bar style: Enabled"))saveStatus.setText("Notifications updated.");else notificationApplyFailed(scopes);});else notificationApplyFailed(scopes);});});
+    }
+    private void notificationApplyFailed(java.util.Set<String> scopes){pendingNotificationScopes.addAll(scopes);saveStatus.setText("Could not apply Notifications.");new MaterialAlertDialogBuilder(this).setTitle("Apply Notifications").setMessage("The change was saved but could not be applied. Check root, Vector and the recovery guard, then try again.").setPositiveButton("Apply",(d,w)->applyPendingNotificationChanges()).setNegativeButton("Later",null).show();}
     private void qsApplyFailed(java.util.Set<String> scopes){pendingQsScopes.addAll(scopes);saveStatus.setText("Could not apply Quick Settings.");new MaterialAlertDialogBuilder(this).setTitle("Apply Quick Settings").setMessage("The change was saved but could not be applied. Check root, Vector and the recovery guard, then try again.").setPositiveButton("Apply",(d,w)->applyPendingQsChanges()).setNegativeButton("Later",null).show();}
     private void statusSwitch(LinearLayout box,String title,int flag) {
         var toggle=new com.google.android.material.materialswitch.MaterialSwitch(this);toggle.setText(title);toggle.setChecked((statusMask&flag)!=0);box.addView(toggle);statusControls.add(toggle);
@@ -407,7 +428,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setVisibility(View.VISIBLE);group.addView(body);open.setOnClickListener(v->{boolean show=body.getVisibility()!=View.VISIBLE;body.setVisibility(show?View.VISIBLE:View.GONE);open.setText(title+(show?"  ⌃":"  ›"));open.setContentDescription(title+". "+(show?"Collapse":"Expand")+" settings");});return body;
     }
     private LinearLayout editorPanel(String section,String page,String title){
-        if(!section.equals("quick_settings")||page.isEmpty()||page.equals("preview")){LinearLayout box=card(title);pages.register(section,page,title,(View)box.getParent());return box;}
+        if((!section.equals("quick_settings")&&!section.equals("notifications"))||page.isEmpty()||page.equals("preview")){LinearLayout box=card(title);pages.register(section,page,title,(View)box.getParent());return box;}
         LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setTag("qs-section:"+page+":"+title);
         TextView heading=text(title,14,true);heading.setTextColor(getColor(R.color.primary));heading.setPadding(dp(8),dp(12),dp(8),dp(8));group.addView(heading);
         MaterialCardView panel=new MaterialCardView(this);PersonalizationUi.panel(panel);panel.setRadius(dp(16));panel.setCardElevation(0);group.addView(panel,new LinearLayout.LayoutParams(-1,-2));
@@ -440,8 +461,8 @@ public final class ClockEditorActivity extends AppCompatActivity {
     private MaterialButton button(String title) { MaterialButton button=new MaterialButton(this);button.setText(title);button.setAllCaps(false);button.setCornerRadius(dp(28));button.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));return button; }
     private int dp(int n) {return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override protected void onSaveInstanceState(Bundle state) { if(pages!=null){state.putString("editor_section",pages.section());state.putString("editor_page",pages.page());}state.putInt("selection", selected);super.onSaveInstanceState(state); }
-    @Override protected void onPause(){qsApplyHandler.removeCallbacks(flushQsChanges);applyPendingQsChanges();super.onPause();}
-    @Override protected void onDestroy() {qsApplyHandler.removeCallbacks(flushQsChanges);closed=true;if(client!=null)client.cancel();if(fingerprintClient!=null)fingerprintClient.cancel();worker.shutdown();super.onDestroy();}
+    @Override protected void onPause(){qsApplyHandler.removeCallbacks(flushQsChanges);applyPendingQsChanges();notificationApplyHandler.removeCallbacks(flushNotificationChanges);applyPendingNotificationChanges();super.onPause();}
+    @Override protected void onDestroy() {notificationApplyHandler.removeCallbacks(flushNotificationChanges);qsApplyHandler.removeCallbacks(flushQsChanges);closed=true;if(client!=null)client.cancel();if(fingerprintClient!=null)fingerprintClient.cancel();worker.shutdown();super.onDestroy();}
     private void dateChoices(LinearLayout parent,String title,String[] labels,int component){
         parent.addView(text(title,15,true));ChipGroup group=new ChipGroup(this);group.setSingleSelection(true);parent.addView(group);
         int selected=switch(component){case 0->ClockDatePolicy.base(dateMode);case 1->ClockDatePolicy.position(dateMode);case 2->ClockDatePolicy.separator(dateMode);default->ClockDatePolicy.letterCase(dateMode);};
@@ -548,7 +569,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         TextView row=text(label+"\n"+names[Math.max(0,Math.min(initial,names.length-1))]+"  ›",16,false);row.setPadding(dp(4),dp(14),dp(4),dp(14));row.setClickable(true);row.setFocusable(true);row.setTag(tag);parent.addView(row);statusControls.add(row);
         row.setOnClickListener(v->new MaterialAlertDialogBuilder(this).setTitle(label).setSingleChoiceItems(names,-1,(dialog,which)->{choose.accept(which);row.setText(label+"\n"+names[which]+"  ›");saveStatusBar();dialog.dismiss();}).setNegativeButton("Cancel",null).show());
     }
-    private void qsStyleControls(LinearLayout parent){compactChoice(parent,"Tile style",QsTileEffects.NAMES,qsStyle,"qs-style-choice",value->qsStyle=value);}
+    private void qsStyleControls(LinearLayout parent){compactChoice(parent,"Tile style",QsTileEffects.NAMES,qsStyle,"qs-style-choice",value->{qsStyle=value;qsThemeEditor.refresh();});}
     private void brightnessStyleControls(LinearLayout parent){compactChoice(parent,"Brightness style",BrightnessEffects.NAMES,brightnessStyle,"brightness-style-choice",value->brightnessStyle=value);}
     private void volumeStyleControls(LinearLayout parent){
         parent.addView(text("Choose a look for compatible sliders in the volume-button panel. Audio levels and controls stay stock. Press Apply to apply.",14,false));
@@ -574,7 +595,7 @@ public final class ClockEditorActivity extends AppCompatActivity {
         parent.addView(text("Control notification icons in the top status bar. The count replaces the overflow dot with the number of additional notification icons, including the icon represented by the dot. Grouped notifications follow Android’s icon grouping. Notifications in the shade are unchanged.",14,false));
         var count=new com.google.android.material.materialswitch.MaterialSwitch(this);count.setTag("notification-overflow-count");count.setText("Show overflow count");count.setChecked(notificationCount!=0);parent.addView(count);statusControls.add(count);count.setOnCheckedChangeListener((v,on)->{notificationCount=on?1:0;saveStatusBar();});
         parent.addView(text("Maximum icon slots",16,true));ChipGroup limits=new ChipGroup(this);limits.setSingleSelection(true);parent.addView(limits);for(int i=0;i<=8;i++){final int value=i;Chip chip=new Chip(this);chip.setId(View.generateViewId());chip.setTag("notification-limit:"+i);chip.setText(i==0?"Stock":Integer.toString(i));chip.setCheckable(true);chip.setChecked(notificationLimit==i);limits.addView(chip);statusControls.add(chip);chip.setOnClickListener(v->{notificationLimit=value;saveStatusBar();});}
-        parent.addView(text("Overflow uses one slot. Available space and REDMAGIC may reduce the number further. Existing Hide notification icons takes priority. Lock screen, AOD and notification shelf retain stock behavior. Press Apply to apply.",14,false));
+        parent.addView(text("Overflow uses one slot. Available space and REDMAGIC may reduce the number further. Existing Hide notification icons takes priority.",14,false));
     }
     private void batteryStyleControls(LinearLayout parent){
         parent.addView(text("Choose a battery design inspired by RisingOS. Previews show sample low, normal and charging states. Styles follow your real battery level and native colors. Press Apply to apply.",14,false));
@@ -623,7 +644,9 @@ public final class ClockEditorActivity extends AppCompatActivity {
     }
     private void notificationAppearanceControls(LinearLayout parent){
         paletteEditor.notifications(parent);
-        parent.addView(text("Adjust the compatible card background without fading text or actions. Corner clipping adds rounding inside the stock shape; grouped and newer vendor surfaces may keep stock. Press Apply to apply.",14,false));
+        notificationEffectSlider(parent,"Text shadow strength",19,palette.notificationTextShadow());
+        parent.addView(text("Text shadow improves contrast on compatible notification text in the shade and on the lock screen. Set it to 0% for stock.",14,false));
+        parent.addView(text("Adjust the compatible card background without fading text or actions. Some vendor surfaces may keep their stock appearance.",14,false));
         TextView label=text("",16,true);parent.addView(label);Slider opacity=new Slider(this);opacity.setValueFrom(50);opacity.setValueTo(100);opacity.setStepSize(5);int selectedOpacity=NotificationControls.opacity(notificationAppearance);opacity.setValue(selectedOpacity==0?100:selectedOpacity);parent.addView(opacity);statusControls.add(opacity);
         Runnable redraw=()->label.setText("Background opacity: "+(NotificationControls.opacity(notificationAppearance)==0?"Stock":NotificationControls.opacity(notificationAppearance)+"%"));redraw.run();opacity.addOnChangeListener((v,value,user)->{if(user){notificationAppearance=NotificationControls.encode((int)value,NotificationControls.corners(notificationAppearance));redraw.run();saveStatusBar();}});
         MaterialButton stock=button("Use stock opacity");parent.addView(stock);statusControls.add(stock);stock.setOnClickListener(v->{notificationAppearance=NotificationControls.encode(0,NotificationControls.corners(notificationAppearance));opacity.setValue(100);redraw.run();saveStatusBar();});
@@ -641,16 +664,19 @@ public final class ClockEditorActivity extends AppCompatActivity {
         parent.addView(text("Adds a second line beneath the stock charging message while plugged in and awake: measured battery voltage, battery current and temperature when available. The existing charging type and percentage remain above it. Press Apply to apply.",14,false));
         parent.addView(text("Example · Battery 4.420 V · +2,350 mA · 36.5 °C",16,true));parent.addView(text("Battery voltage is measured at the battery, not the USB charger. Current sign follows the device sensor. Readings follow native charging updates; there is no background polling.",14,false));
     }
+    private void notificationEffectSlider(LinearLayout parent,String label,int key,int value){
+        TextView title=text(label+"  ·  "+value+"%",15,false);parent.addView(title);Slider slider=new Slider(this);slider.setValueFrom(0);slider.setValueTo(100);slider.setStepSize(1);slider.setValue(value);slider.setTag("notification-effect-slider:"+key);parent.addView(slider);statusControls.add(slider);
+        slider.addOnChangeListener((view,amount,user)->{if(user){int percent=(int)amount;title.setText(label+"  ·  "+percent+"%");palette=palette.with(key,percent);saveStatusBar();}});
+    }
     private void notificationStyleControls(LinearLayout parent){
-        parent.addView(text("Choose a background treatment for notification cards. Text, actions and gestures follow Android. Press Apply to apply.",14,false));
-        java.util.List<MaterialCardView> choices=new java.util.ArrayList<>();String[] names=NotificationEffects.NAMES;
-        LinearLayout row=null;boolean stacked=getResources().getConfiguration().fontScale>1.3f||getResources().getConfiguration().screenWidthDp<360;
-        for(int i=0;i<names.length;i++){final int value=i;if(stacked||i%2==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);parent.addView(row);}MaterialCardView card=new MaterialCardView(this);card.setRadius(dp(24));card.setCardElevation(0);card.setCardBackgroundColor(getColor(R.color.surface_container_high));card.setClickable(true);card.setFocusable(true);card.setTag("notification-style:"+i);choices.add(card);statusControls.add(card);
-            LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER);body.setPadding(dp(12),dp(16),dp(12),dp(10));body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);body.addView(new NotificationStylePreview(this,i),new LinearLayout.LayoutParams(-1,dp(120)));TextView title=text(names[i],16,true);title.setGravity(Gravity.CENTER);body.addView(title);card.addView(body);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1);params.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(card,params);
-            card.setOnClickListener(v->{notificationStyle=value;for(int n=0;n<choices.size();n++){MaterialCardView option=choices.get(n);option.setStrokeWidth(dp(n==value?3:0));option.setStrokeColor(getColor(R.color.primary));option.setSelected(n==value);option.setContentDescription(names[n]+(n==value?", selected":""));}saveStatusBar();});
-        }
-        for(int i=0;i<choices.size();i++){MaterialCardView card=choices.get(i);card.setStrokeWidth(dp(i==notificationStyle?3:0));card.setStrokeColor(getColor(R.color.primary));card.setSelected(i==notificationStyle);card.setContentDescription(names[i]+(i==notificationStyle?", selected":""));}
+        String[] base=NotificationEffects.NAMES;String[] names=java.util.Arrays.copyOf(base,9);names[6]="Neon glow";names[7]="Dual neon glow";names[8]="Glass";
+        TextView row=text("",16,false);row.setPadding(dp(4),dp(14),dp(4),dp(14));row.setTag("notification-style-choice");row.setClickable(true);row.setFocusable(true);parent.addView(row);statusControls.add(row);
+        LinearLayout effects=new LinearLayout(this);effects.setOrientation(LinearLayout.VERTICAL);effects.setTag("notification-effect-options");parent.addView(effects);
+        LinearLayout opacity=new LinearLayout(this);opacity.setOrientation(LinearLayout.VERTICAL);effects.addView(opacity);notificationEffectSlider(opacity,"Effect fill opacity",13,palette.notificationEffectOpacity());
+        LinearLayout glow=new LinearLayout(this);glow.setOrientation(LinearLayout.VERTICAL);effects.addView(glow);notificationEffectSlider(glow,"Glow intensity",14,palette.notificationGlowIntensity());
+        LinearLayout glass=new LinearLayout(this);glass.setOrientation(LinearLayout.VERTICAL);effects.addView(glass);notificationEffectSlider(glass,"Glass tint strength",15,palette.notificationGlassTint());notificationEffectSlider(glass,"Edge highlight",16,palette.notificationGlassHighlight());notificationEffectSlider(glass,"Reflection",17,palette.notificationGlassReflection());notificationEffectSlider(glass,"Glass depth",18,palette.notificationGlassDepth());
+        Runnable update=()->{int selected=Math.max(0,Math.min(notificationStyle,names.length-1));row.setText("Card style  ·  "+names[selected]+"  ›");boolean neon=notificationStyle==6||notificationStyle==7,isGlass=notificationStyle==8;effects.setVisibility(neon||isGlass?View.VISIBLE:View.GONE);glow.setVisibility(neon?View.VISIBLE:View.GONE);glass.setVisibility(isGlass?View.VISIBLE:View.GONE);};
+        update.run();row.setOnClickListener(v->new MaterialAlertDialogBuilder(this).setTitle("Card style").setSingleChoiceItems(names,Math.max(0,Math.min(notificationStyle,names.length-1)),(dialog,which)->{notificationStyle=which;update.run();saveStatusBar();dialog.dismiss();}).setNegativeButton("Cancel",null).show());
     }
     private void shapeControls(LinearLayout parent,String title,boolean large){
         String[] names={"Stock","Square","Rounded square","Leaf","Pill"};int current=large?largeTileShape:tileShape;

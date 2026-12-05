@@ -6,7 +6,7 @@ import java.util.function.BooleanSupplier;
 
 /** Native color/alpha is the base; SRC_ATOP confines static shading to that background. */
 public final class QsTileEffects {
-    public static final String[] NAMES={"Stock","Outline","CyberPunk","Neumorph","Reflected","Shaded","Surround","Thin"};
+    public static final String[] NAMES={"Stock","Outline","CyberPunk","Neumorph","Reflected","Shaded","Surround","Thin","Glass"};
     private QsTileEffects(){}
     public static boolean draw(int style,Canvas canvas,GradientDrawable tile,float density,BooleanSupplier permitted,QsOutlineRenderer.NativeDraw stock)throws Throwable{
         if(style==1)return QsOutlineRenderer.draw(canvas,tile,density,permitted,stock);
@@ -34,6 +34,7 @@ public final class QsTileEffects {
                     p.setColor(0x30000000);canvas.drawRect(b,p);p.setColor(0x48ffffff);float inset=4*unit;RectF capsule=new RectF(b.left+inset,b.top+inset,b.left+inset+Math.min(b.height()-2*inset,b.width()-2*inset),b.bottom-inset);canvas.drawRoundRect(capsule,capsule.height()/2,capsule.height()/2,p);
                 }
                 case 7->{gradient(canvas,b,p,0x0cffffff,0x10000000,false);bevel(canvas,tile,b,p,1.5f*unit,0x65ffffff,0x35000000);}
+                case 8->{gradient(canvas,b,p,0x40ffffff,0x10000000,false);bevel(canvas,tile,b,p,1.5f*unit,0xb0ffffff,0x38000000);}
                 default->throw new IllegalArgumentException();
             }
             if(!permitted.getAsBoolean())return false;complete=true;return true;
