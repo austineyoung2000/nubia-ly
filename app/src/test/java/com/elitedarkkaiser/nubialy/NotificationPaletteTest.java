@@ -22,6 +22,12 @@ public class NotificationPaletteTest {
         assertEquals(draft,merged);
         assertEquals(original,SurfaceStyle.Palette.merge(original,draft,"status_bar","colors"));
         assertEquals(original,SurfaceStyle.Palette.merge(original,draft,"quick_settings","brightness"));
+        var mixed=draft.with(9,0xff00ff00).with(12,0xffaabbcc);
+        var scoped=SurfaceStyle.Palette.merge(original,mixed,"notifications","styles");
+        assertEquals(original.notificationFirst(),scoped.notificationFirst());
+        assertEquals(original.notificationText(),scoped.notificationText());
+        assertEquals(mixed.notificationEffectOpacity(),scoped.notificationEffectOpacity());
+        assertEquals(mixed.notificationGlowIntensity(),scoped.notificationGlowIntensity());
     }
     @Test public void styleRangeIncludesGlassButRejectsUnsupported() {
         String base="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,";
