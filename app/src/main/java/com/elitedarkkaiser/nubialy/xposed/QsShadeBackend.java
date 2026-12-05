@@ -13,7 +13,7 @@ final class QsShadeBackend {
  private static XC_MethodHook.Unhook outerHook, transactionHook, gradientHook;
  private static Method apply;
  private static boolean ready, active, failed, restoring, pending;
- private static int blur=100, opacity=100, calls, changes, lastRadius, lastColor, gradientCalls, gradientChanges, lastGradientRadius, applySeen, applyAccepted, gradientSeen;
+ private static int blur=100, opacity=100, calls, changes, lastRadius, lastColor, gradientCalls, gradientChanges, lastGradientRadius, applySeen, applyAccepted, gradientSeen, applyOverrides, lastScaledRadius;
  private static String applyReason="none", rootClass="none";
  private static WeakReference<Object> lastOwner=new WeakReference<>(null), lastRoot=new WeakReference<>(null);
  private static int lastNativeRadius; private static boolean lastOpaque;
@@ -44,14 +44,16 @@ final class QsShadeBackend {
      applyAccepted++;applyReason="accepted";
      lastOwner=new WeakReference<>(p.thisObject);lastRoot=new WeakReference<>(p.args[0]);
      lastNativeRadius=(Integer)p.args[1];lastOpaque=(Boolean)p.args[2];
-     if(!restoring&&active&&ClockColorBackend.authorized()&&QsAppearanceBackend.unlockedShade())inShade.set(Boolean.TRUE);
+     if(!restoring&&active&&ClockColorBackend.authorized()&&QsAppearanceBackend.unlockedShade()){
+      inShade.set(Boolean.TRUE);p.args[1]=scale(lastNativeRadius,blur);lastScaledRadius=(Integer)p.args[1];applyOverrides++;
+     }
     }
     @Override protected void afterHookedMethod(MethodHookParam p){inShade.remove();}
    });
    transactionHook=XposedBridge.hookMethod(target,new XC_MethodHook(){@Override protected void beforeHookedMethod(MethodHookParam p){
     if(!Boolean.TRUE.equals(inShade.get())||!active||!ClockColorBackend.authorized())return;
     int radius=(Integer)p.args[2], color=(Integer)p.args[3];calls++;lastRadius=radius;lastColor=color;
-    p.args[2]=scale(radius,blur);p.args[3]=(color&0x00ffffff)|(scale(color>>>24,opacity)<<24);changes++;
+    p.args[3]=(color&0x00ffffff)|(scale(color>>>24,opacity)<<24);changes++;
    }});
    Class<?> builder=XposedHelpers.findClass("android.view.SyncRtSurfaceTransactionApplier$SurfaceParams$Builder",loader);
    Method gradient=builder.getDeclaredMethod("withBackgroundBlur",int.class);
@@ -59,7 +61,7 @@ final class QsShadeBackend {
     gradientSeen++;
     if(!Boolean.TRUE.equals(inShade.get())||!active||!ClockColorBackend.authorized())return;
     int radius=(Integer)p.args[0];gradientCalls++;lastGradientRadius=radius;
-    p.args[0]=scale(radius,blur);gradientChanges++;
+    gradientChanges++;
    }});
    ready=true;message="Ready";QsShadeMaskBackend.install();
   }catch(Throwable e){if(outerHook!=null)outerHook.unhook();if(transactionHook!=null)transactionHook.unhook();if(gradientHook!=null)gradientHook.unhook();failed=true;message="Unavailable: "+e.getClass().getSimpleName();}
@@ -82,6 +84,6 @@ final class QsShadeBackend {
  }
  static int maskOpacity(){return active&&!restoring&&ClockColorBackend.authorized()&&QsAppearanceBackend.unlockedShade()?opacity:100;}
  static boolean end(){pending|=active;active=false;boolean ok=!pending||reapply(true);if(ok){pending=false;blur=opacity=100;}QsShadeMaskBackend.invalidate();return ok;}
- static String status(){return "Shade controls: "+message+"; active="+active+"; blur="+blur+"%; tint opacity="+opacity+"%; transactions="+calls+"; overrides="+changes+"; last native radius="+lastRadius+"; native color="+String.format(java.util.Locale.ROOT,"#%08X",lastColor)+"; apply seen="+applySeen+"; apply accepted="+applyAccepted+"; apply reason="+applyReason+"; root class="+rootClass+"; gradient seen="+gradientSeen+"; gradient calls="+gradientCalls+"; gradient overrides="+gradientChanges+"; last gradient radius="+lastGradientRadius+"; restore pending="+pending+". "+QsShadeMaskBackend.status();}
+ static String status(){return "Shade controls: "+message+"; active="+active+"; blur="+blur+"%; tint opacity="+opacity+"%; transactions="+calls+"; overrides="+changes+"; last native radius="+lastRadius+"; native color="+String.format(java.util.Locale.ROOT,"#%08X",lastColor)+"; apply seen="+applySeen+"; apply accepted="+applyAccepted+"; apply overrides="+applyOverrides+"; last requested radius="+lastNativeRadius+"; last scaled radius="+lastScaledRadius+"; apply reason="+applyReason+"; root class="+rootClass+"; gradient seen="+gradientSeen+"; gradient calls="+gradientCalls+"; gradient overrides="+gradientChanges+"; last gradient radius="+lastGradientRadius+"; restore pending="+pending+". "+QsShadeMaskBackend.status();}
 }
 
