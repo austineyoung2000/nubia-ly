@@ -3,6 +3,7 @@ package com.elitedarkkaiser.nubialy;
 import android.graphics.Bitmap;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.BlendMode;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -36,9 +37,12 @@ public final class QsNeonRenderer {
         if (radii == null) { radii = new float[8]; Arrays.fill(radii, tile.getCornerRadius()); }
         if (radii.length != 8) return false;
         for (float radius : radii) if (!Float.isFinite(radius) || radius < 0) return false;
-        float blur = (2f + 14f * intensity / 100f) * density;
-        int padding = (int) Math.ceil(blur * 2f);
         int width = bounds.width(), height = bounds.height();
+        float spread = Math.min(6f * density, Math.min(width, height) * .08f);
+        // Keep the blur's falloff inside the shape-relative halo instead of cropping
+        // a much larger blur into a rectangle around small round tiles.
+        float blur = Math.max(.5f, spread * (.25f + .20f * intensity / 100f));
+        int padding = (int) Math.ceil(blur * 2f);
         int bw = Math.max(1, (int) Math.ceil((width + 2f * padding) * .5f));
         int bh = Math.max(1, (int) Math.ceil((height + 2f * padding) * .5f));
         if ((long) bw * bh * 4 > MAX_BITMAP_BYTES) return false;
@@ -58,14 +62,26 @@ public final class QsNeonRenderer {
             CACHE.put(key, bitmap);
         }
         RectF extent = new RectF(bounds); extent.inset(-padding, -padding);
+        // Bound the halo to the tile's current geometry, and feather any canvas clipping.
+        // A drawable canvas can be clipped by the vendor's tile cell or parent container.
+        RectF haloBounds = new RectF(bounds); haloBounds.inset(-spread, -spread);
+        float[] expandedRadii = radii.clone();
+        for (int i = 0; i < expandedRadii.length; i++) expandedRadii[i] += spread;
+        Path haloShape = path(tile.getShape(), haloBounds, expandedRadii);
+        Rect clipBounds = new Rect();
+        if (!canvas.getClipBounds(clipBounds) || !haloBounds.intersect(new RectF(clipBounds))) return false;
         int saved = canvas.saveLayer(extent, null); boolean complete = false;
         try {
             if (!permitted.getAsBoolean()) return false;
             Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG); bitmapPaint.setAlpha(tile.getAlpha());
             Path outside = path(tile.getShape(), new RectF(bounds), radii);
-            int haloClip = canvas.save();
-            try { canvas.clipOutPath(outside); canvas.drawBitmap(bitmap, null, extent, bitmapPaint); }
-            finally { canvas.restoreToCount(haloClip); }
+            int haloLayer = canvas.saveLayer(haloBounds, null);
+            try {
+                int haloClip = canvas.save();
+                try { canvas.clipPath(haloShape); canvas.clipOutPath(outside); canvas.drawBitmap(bitmap, null, extent, bitmapPaint); }
+                finally { canvas.restoreToCount(haloClip); }
+                featherHalo(canvas, haloBounds, Math.min(3f * density, spread));
+            } finally { canvas.restoreToCount(haloLayer); }
             int fillLayer = canvas.saveLayerAlpha(new RectF(bounds), Math.round(opacity * 255f / 100f));
             try { nativeDraw.draw(); }
             finally { canvas.restoreToCount(fillLayer); }
@@ -91,6 +107,20 @@ public final class QsNeonRenderer {
             finally { canvas.restoreToCount(saved); }
         }
     }
+    private static void featherHalo(Canvas canvas, RectF b, float feather) {
+        if (feather <= 0 || b.isEmpty()) return;
+        float x = Math.min(feather, b.width() / 2f), y = Math.min(feather, b.height() / 2f);
+        Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mask.setBlendMode(BlendMode.DST_IN);
+        mask.setShader(new LinearGradient(b.left, 0, b.left + x, 0, Color.TRANSPARENT, Color.WHITE, Shader.TileMode.CLAMP));
+        canvas.drawRect(b.left, b.top, b.left + x, b.bottom, mask);
+        mask.setShader(new LinearGradient(b.right - x, 0, b.right, 0, Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        canvas.drawRect(b.right - x, b.top, b.right, b.bottom, mask);
+        mask.setShader(new LinearGradient(0, b.top, 0, b.top + y, Color.TRANSPARENT, Color.WHITE, Shader.TileMode.CLAMP));
+        canvas.drawRect(b.left, b.top, b.right, b.top + y, mask);
+        mask.setShader(new LinearGradient(0, b.bottom - y, 0, b.bottom, Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        canvas.drawRect(b.left, b.bottom - y, b.right, b.bottom, mask);
+    }
     /** Gradient base for the selected tile style, independent of fill opacity. */
     public static void drawFill(Canvas canvas, GradientDrawable tile, int first, int second) {
         Rect b = tile.getBounds();
@@ -108,3 +138,4 @@ public final class QsNeonRenderer {
         return path;
     }
 }
+

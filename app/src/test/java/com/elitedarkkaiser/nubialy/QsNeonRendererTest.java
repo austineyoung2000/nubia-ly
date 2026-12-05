@@ -15,6 +15,39 @@ import static org.junit.Assert.*;
 @Config(sdk = 35)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public final class QsNeonRendererTest {
+    @Test public void haloFollowsCircularAndRoundedTileCorners() throws Throwable {
+        for (boolean circle : new boolean[]{true, false}) {
+            GradientDrawable tile = new GradientDrawable();
+            tile.setBounds(40, 40, 140, 140);
+            if (circle) tile.setShape(GradientDrawable.OVAL);
+            else tile.setCornerRadius(30);
+            Bitmap image = Bitmap.createBitmap(180, 180, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(image);
+            assertTrue(QsNeonRenderer.draw(canvas, tile, 1f, Color.RED, Color.BLUE, 100, 0,
+                    () -> true, () -> QsNeonRenderer.drawFill(canvas, tile, Color.RED, Color.BLUE)));
+            assertEquals("halo must not fill the square corner", 0, Color.alpha(image.getPixel(40, 40)));
+            assertTrue("halo should follow the tile edge", Color.alpha(image.getPixel(39, 90)) > 0);
+            image.recycle();
+            QsNeonRenderer.clear();
+        }
+    }
+    @Test public void haloFadesWithinTileRelativeSpaceAndRespectsCanvasClip() throws Throwable {
+        GradientDrawable tile = new GradientDrawable();
+        tile.setBounds(20, 20, 180, 120);
+        tile.setCornerRadius(25);
+        Bitmap image = Bitmap.createBitmap(200, 140, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        canvas.clipRect(16, 0, 200, 140);
+        assertTrue(QsNeonRenderer.draw(canvas, tile, 1f, Color.RED, Color.BLUE, 100, 0,
+                () -> true, () -> QsNeonRenderer.drawFill(canvas, tile, Color.RED, Color.BLUE)));
+        assertEquals(0, Color.alpha(image.getPixel(15, 70)));
+        assertTrue("halo should remain visible beside the tile", Color.alpha(image.getPixel(19, 70)) > 0);
+        assertTrue("clipped edge should fade instead of ending abruptly",
+                Color.alpha(image.getPixel(16, 70)) < Color.alpha(image.getPixel(19, 70)));
+        assertEquals(0, Color.alpha(image.getPixel(100, 70)));
+        image.recycle();
+        QsNeonRenderer.clear();
+    }
     @Test public void dualNeonFillBlendsColorsWithoutGlow() throws Throwable {
         GradientDrawable tile = new GradientDrawable();
         tile.setBounds(0, 0, 160, 100);
@@ -50,3 +83,4 @@ public final class QsNeonRendererTest {
         }
     }
 }
+

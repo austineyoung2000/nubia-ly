@@ -33,6 +33,7 @@ jobs:
           python3 tests/test_qs_appearance_backend.py
           python3 tests/test_qs_content_tint.py
           python3 tests/test_qs_shade_backend.py
+          python3 tests/test_qs_shade_mask_backend.py
           python3 tests/test_qs_grid_inspection.py
           python3 tests/test_qs_grid_backend.py
           python3 tests/test_qs_layout_backend.py
