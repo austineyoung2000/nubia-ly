@@ -62,24 +62,19 @@ public final class QsGlassRenderer {
                     Color.argb(depthAlpha,0,0,0),Shader.TileMode.CLAMP));
             canvas.drawPath(shape,p);p.setShader(null);
             if(notification){
-                // A faint dark under-rim keeps the light edge visible on bright wallpaper.
-                // Both strokes follow native radii and remain inside the card's clipping path.
+                // One delicate light-catching contour, following the native card shape.
+                // Keeping it to one stroke avoids a separate dark outline around clear glass.
                 float strength=clamp(highlight)/100f;
-                float backingStroke=Math.max(0.5f,3f*unit);
-                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(backingStroke);
-                p.setColor(Color.argb(Math.round(90*strength),0,0,0));
-                canvas.drawPath(shape(tile,b,backingStroke/2f),p);
-                float lightStroke=Math.max(0.5f,1.2f*unit);
+                float lightStroke=Math.max(0.5f,1f*unit);
+                p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(lightStroke);
-                // Paint alpha also multiplies shader alpha; do not dim the light rim
-                // by the under-rim's translucent color.
                 p.setColor(Color.WHITE);
                 p.setShader(new LinearGradient(b.left,b.top,b.left,b.bottom,
-                        new int[]{Color.argb(Math.round(235*strength),255,255,255),
-                                Color.argb(Math.round(155*strength),255,255,255),
-                                Color.argb(Math.round(225*strength),255,255,255)},
+                        new int[]{Color.argb(Math.round(160*strength),255,255,255),
+                                Color.argb(Math.round(85*strength),255,255,255),
+                                Color.argb(Math.round(135*strength),255,255,255)},
                         new float[]{0f,0.5f,1f},Shader.TileMode.CLAMP));
-                canvas.drawPath(shape(tile,b,lightStroke),p);
+                canvas.drawPath(shape(tile,b,lightStroke/2f),p);
             }else{
                 float stroke = Math.max(0.5f, 1.2f*unit);
                 Path inset = shape(tile,b,stroke/2f);

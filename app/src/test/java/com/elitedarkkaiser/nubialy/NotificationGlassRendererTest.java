@@ -42,17 +42,29 @@ public final class NotificationGlassRendererTest {
         }
         return max;
     }
-    @Test public void clearRimIsDefinedOnAllSidesOverDarkAndLightBackgrounds() {
-        for(int background:new int[]{Color.BLACK,Color.WHITE}) {
+    @Test public void clearRimStaysLightWithoutASeparateDarkOutline() {
+        for(int background:new int[]{Color.BLACK,Color.GRAY,Color.WHITE}) {
             Bitmap off=draw(background,0),on=draw(background,100);
             assertEquals(background,off.getPixel(100,50));
             assertEquals("center stays clear",background,on.getPixel(100,50));
             assertEquals("rounded corners remain clear",background,on.getPixel(10,10));
             assertEquals("outside stays clear",background,on.getPixel(5,50));
-            assertTrue("top rim on "+background,maxDifference(on,off,40,10,160,15)>2);
-            assertTrue("bottom rim on "+background,maxDifference(on,off,40,85,160,90)>2);
-            assertTrue("left rim on "+background,maxDifference(on,off,10,30,15,70)>2);
-            assertTrue("right rim on "+background,maxDifference(on,off,185,30,190,70)>2);
+            if(background!=Color.WHITE) {
+                assertTrue("top rim on "+background,maxDifference(on,off,40,10,160,15)>2);
+                assertTrue("bottom rim on "+background,maxDifference(on,off,40,85,160,90)>2);
+                assertTrue("left rim on "+background,maxDifference(on,off,10,30,15,70)>2);
+                assertTrue("right rim on "+background,maxDifference(on,off,185,30,190,70)>2);
+            }
+            // A clear light rim cannot be seen against pure white, but it must not
+            // produce a second dark contour on a light or mid-tone background.
+            for(int y=10;y<18;y++) {
+                int pixel=on.getPixel(100,y);
+                assertTrue("no dark top outline on "+background,Color.red(pixel)>=Color.red(background));
+            }
+            for(int y=82;y<90;y++) {
+                int pixel=on.getPixel(100,y);
+                assertTrue("no dark bottom outline on "+background,Color.red(pixel)>=Color.red(background));
+            }
             off.recycle();on.recycle();
         }
     }
@@ -89,7 +101,12 @@ public final class NotificationGlassRendererTest {
         NotificationStylePreview.paint(new Canvas(off),8,200,100,1,0,clear);
         NotificationStylePreview.paint(new Canvas(on),8,200,100,1,0,clear.with(16,100));
         assertEquals("zero fill leaves preview clear",Color.TRANSPARENT,on.getPixel(100,38));
-        assertTrue("preview edge follows highlight slider",Color.alpha(on.getPixel(100,5))>Color.alpha(off.getPixel(100,5)));
+        int onEdge=0,offEdge=0;
+        for(int y=4;y<8;y++)for(int x=40;x<160;x++) {
+            onEdge=Math.max(onEdge,Color.alpha(on.getPixel(x,y)));
+            offEdge=Math.max(offEdge,Color.alpha(off.getPixel(x,y)));
+        }
+        assertTrue("preview edge follows highlight slider",onEdge>offEdge);
         off.recycle();on.recycle();
     }
 }
