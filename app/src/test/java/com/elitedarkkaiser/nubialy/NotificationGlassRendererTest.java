@@ -66,15 +66,21 @@ public final class NotificationGlassRendererTest {
         assertEquals(Color.BLUE,image.getPixel(100,11));
         image.recycle();
     }
-    @Test public void originalQsGlassStillKeepsItsClearCenterAndCornerShape() {
+    @Test public void originalQsGlassStillPreservesFillCornersAndCanvas() {
+        Bitmap off=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
+        assertTrue(QsGlassRenderer.draw(new Canvas(off),card(),2,25,0,0,0,0,()->true));
         Bitmap image=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(image);int saves=canvas.getSaveCount();
-        assertTrue(QsGlassRenderer.draw(canvas,card(),2,0,0,100,0,0,()->true));
+        assertTrue(QsGlassRenderer.draw(canvas,card(),2,25,0,100,0,0,()->true));
         assertEquals(saves,canvas.getSaveCount());
-        assertEquals(Color.TRANSPARENT,image.getPixel(100,50));
+        assertTrue("QS fill remains visible",Color.alpha(image.getPixel(100,50))>0);
         assertEquals(Color.TRANSPARENT,image.getPixel(10,10));
-        assertTrue(Color.alpha(image.getPixel(100,11))>0);
-        image.recycle();
+        assertEquals(Color.TRANSPARENT,image.getPixel(5,50));
+        boolean brighterRim=false;
+        for(int y=10;y<15;y++)for(int x=40;x<160;x++)
+            brighterRim|=Color.alpha(image.getPixel(x,y))>Color.alpha(off.getPixel(x,y));
+        assertTrue("QS edge responds to its highlight setting",brighterRim);
+        off.recycle();image.recycle();
     }
     @Test public void notificationPreviewUsesGlassControlsInsteadOfOpaquePlaceholder() {
         SurfaceStyle.Palette clear=SurfaceStyle.Palette.STOCK.with(13,0).with(16,0).with(17,0).with(18,0);

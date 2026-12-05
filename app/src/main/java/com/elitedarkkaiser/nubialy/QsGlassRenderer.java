@@ -71,6 +71,9 @@ public final class QsGlassRenderer {
                 canvas.drawPath(shape(tile,b,backingStroke/2f),p);
                 float lightStroke=Math.max(0.5f,1.2f*unit);
                 p.setStrokeWidth(lightStroke);
+                // Paint alpha also multiplies shader alpha; do not dim the light rim
+                // by the under-rim's translucent color.
+                p.setColor(Color.WHITE);
                 p.setShader(new LinearGradient(b.left,b.top,b.left,b.bottom,
                         new int[]{Color.argb(Math.round(235*strength),255,255,255),
                                 Color.argb(Math.round(155*strength),255,255,255),
