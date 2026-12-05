@@ -78,6 +78,24 @@ public final class NotificationGlassRendererTest {
         assertEquals(Color.BLUE,image.getPixel(100,11));
         image.recycle();
     }
+    @Test public void reflectionAndDepthRemainIndependentAtZeroFill() {
+        Bitmap plain=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
+        Bitmap reflective=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
+        Bitmap deep=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
+        for(Bitmap image:new Bitmap[]{plain,reflective,deep})new Canvas(image).drawColor(Color.GRAY);
+        assertTrue(QsGlassRenderer.drawNotification(new Canvas(plain),card(),2,0,0,0,0,0,()->true));
+        assertTrue(QsGlassRenderer.drawNotification(new Canvas(reflective),card(),2,0,0,0,100,0,()->true));
+        assertTrue(QsGlassRenderer.drawNotification(new Canvas(deep),card(),2,0,0,0,0,100,()->true));
+        assertEquals(Color.GRAY,plain.getPixel(100,20));
+        assertEquals(Color.GRAY,plain.getPixel(100,80));
+        assertTrue("reflection lightens the upper surface even with no fill",
+                Color.red(reflective.getPixel(100,20))>Color.red(plain.getPixel(100,20)));
+        assertTrue("depth darkens the lower surface even with no fill",
+                Color.red(deep.getPixel(100,80))<Color.red(plain.getPixel(100,80)));
+        assertEquals("reflection stays within card",Color.GRAY,reflective.getPixel(5,20));
+        assertEquals("depth stays within card",Color.GRAY,deep.getPixel(5,80));
+        plain.recycle();reflective.recycle();deep.recycle();
+    }
     @Test public void originalQsGlassStillPreservesFillCornersAndCanvas() {
         Bitmap off=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
         assertTrue(QsGlassRenderer.draw(new Canvas(off),card(),2,25,0,0,0,0,()->true));

@@ -21,38 +21,43 @@ final class NotificationCustomBackend {
  private static XC_MethodHook.Unhook onDrawHook;
  private static boolean active,failed;private static long generation;private static int visits,drawableCalls,draws,invalid,exceptions;
  private record Scope(View view,Drawable drawable,Canvas canvas,long ticket){}
- static void begin(Class<?> background,int style,int controls,int first,int second,int opacity,int glow,int tint,int highlight,int reflection,int depth){
+ static void begin(Class<?> background,int style,int controls,int first,int second,int opacity,int glow,int tint,int highlight,int reflection,int depth){begin(background,style,controls,first,second,opacity,glow,tint,highlight,reflection,depth,0);}
+ static void begin(Class<?> background,int style,int controls,int first,int second,int opacity,int glow,int tint,int highlight,int reflection,int depth,int blur){
   if(!end())throw new IllegalStateException("Custom notification cleanup incomplete");
+  NotificationCardBlur.begin(style==8?blur:0);
   visits=drawableCalls=draws=invalid=exceptions=0;
   final long ticket=++generation;
   try{onDrawHook=XposedBridge.hookMethod(background.getDeclaredMethod("onDraw",Canvas.class),new XC_MethodHook(){
    @Override protected void beforeHookedMethod(MethodHookParam p){
     p.setObjectExtra(PREVIOUS,scope.get());scope.remove();
-    if(!active||failed||Looper.myLooper()!=Looper.getMainLooper()||!(p.thisObject instanceof View view)||!NotificationBackend.eligible(view))return;
+    if(!active||failed||Looper.myLooper()!=Looper.getMainLooper()||!(p.thisObject instanceof View view))return;
+    if(!NotificationBackend.eligible(view)){NotificationCardBlur.release(view);return;}
     visits++;
-    try{Object candidate=XposedHelpers.getObjectField(view,"mBackground");if(!(candidate instanceof Drawable drawable)||!(p.args[0] instanceof Canvas canvas))return;
-     Method method=findDraw(drawable.getClass());if(method==null)return;
+    try{Object candidate=XposedHelpers.getObjectField(view,"mBackground");if(!(candidate instanceof Drawable drawable)||!(p.args[0] instanceof Canvas canvas)){NotificationCardBlur.release(view);return;}
+     Method method=findDraw(drawable.getClass());if(method==null){NotificationCardBlur.release(view);return;}
      if(!drawableHooks.containsKey(method))drawableHooks.put(method,XposedBridge.hookMethod(method,new XC_MethodHook(){
       @Override protected void beforeHookedMethod(MethodHookParam d){
        Scope current=scope.get();if(current==null||!active||failed||current.ticket()!=generation||d.thisObject!=current.drawable()||d.args[0]!=current.canvas()||!NotificationBackend.eligible(current.view()))return;
        drawableCalls++;
        try{
         Drawable nativeBg=current.drawable();RectF bounds=new RectF(nativeBg.getBounds());Object values=XposedHelpers.getObjectField(current.view(),"mCornerRadii");
-        if(bounds.isEmpty()||!(values instanceof float[] corners)||corners.length!=8){invalid++;return;}
-        float density=current.view().getResources().getDisplayMetrics().density;if(!Float.isFinite(density)||density<=0){invalid++;return;}
+        if(bounds.isEmpty()||!(values instanceof float[] corners)||corners.length!=8){NotificationCardBlur.release(current.view());invalid++;return;}
+        float density=current.view().getResources().getDisplayMetrics().density;if(!Float.isFinite(density)||density<=0){NotificationCardBlur.release(current.view());invalid++;return;}
         float[] radii=corners.clone();int radius=NotificationControls.radius(controls);if(radius!=0)Arrays.fill(radii,radius*density);
         GradientDrawable proxy=new GradientDrawable();proxy.setShape(GradientDrawable.RECTANGLE);proxy.setBounds(nativeBg.getBounds());proxy.setCornerRadii(radii);
         int a=first==0?0xff9b83d6:first,b=style==7?(second==0?0xff4c9ac7:second):a;proxy.setColor(a);
         java.util.function.BooleanSupplier allowed=()->active&&!failed&&current.ticket()==generation&&NotificationBackend.eligible(current.view())&&XposedHelpers.getObjectField(current.view(),"mBackground")==nativeBg;
-        if(!allowed.getAsBoolean())return;
+        if(!allowed.getAsBoolean()){NotificationCardBlur.release(current.view());return;}
         // Let the real drawable register its native blur and geometry while suppressing its visible fill.
         int nativeLayer=current.canvas().saveLayerAlpha(bounds,0);
         try{XposedBridge.invokeOriginalMethod(d.method,d.thisObject,d.args);}finally{current.canvas().restoreToCount(nativeLayer);}
-        int visible=NotificationControls.opacity(controls);int layer=current.canvas().saveLayerAlpha(bounds,visible==0?255:visible*255/100);
+        int visible=NotificationControls.opacity(controls);
+        if(style==8)NotificationCardBlur.draw(current.view(),current.canvas(),nativeBg,radii,visible==0?255:visible*255/100,allowed);
+        int layer=current.canvas().saveLayerAlpha(bounds,visible==0?255:visible*255/100);
         boolean rendered;
         try{rendered=style==8?QsGlassRenderer.drawNotification(current.canvas(),proxy,density,opacity,tint,highlight,reflection,depth,allowed):QsNeonRenderer.draw(current.canvas(),proxy,density,a,b,glow,opacity,allowed,()->QsNeonRenderer.drawFill(current.canvas(),proxy,a,b));}finally{current.canvas().restoreToCount(layer);}
-        if(rendered){draws++;d.setResult(null);}
-       }catch(Throwable failure){exceptions++;/* fall through to native drawing */}
+        if(rendered){draws++;d.setResult(null);}else NotificationCardBlur.release(current.view());
+       }catch(Throwable failure){NotificationCardBlur.release(current.view());exceptions++;/* fall through to native drawing */}
       }
      }));
      scope.set(new Scope(view,drawable,canvas,ticket));
@@ -62,8 +67,8 @@ final class NotificationCustomBackend {
   });active=true;}catch(Throwable failure){failed=true;end();throw new IllegalStateException("Custom notification styling unavailable",failure);}
  }
  private static Method findDraw(Class<?> type){for(Class<?> c=type;c!=null;c=c.getSuperclass())try{Method m=c.getDeclaredMethod("draw",Canvas.class);m.setAccessible(true);return m;}catch(NoSuchMethodException ignored){}return null;}
- static boolean end(){generation++;active=false;scope.remove();boolean ok=true;if(onDrawHook!=null)try{onDrawHook.unhook();onDrawHook=null;}catch(Throwable e){ok=false;}for(var hook:new ArrayList<>(drawableHooks.values()))try{hook.unhook();}catch(Throwable e){ok=false;}if(ok)drawableHooks.clear();return ok;}
+ static boolean end(){generation++;active=false;scope.remove();boolean ok=NotificationCardBlur.end();if(onDrawHook!=null)try{onDrawHook.unhook();onDrawHook=null;}catch(Throwable e){ok=false;}for(var hook:new ArrayList<>(drawableHooks.values()))try{hook.unhook();}catch(Throwable e){ok=false;}if(ok)drawableHooks.clear();return ok;}
  static boolean healthy(){return !failed;}
  static int draws(){return draws;}
- static String status(){return "custom onDraw="+visits+"; drawable calls="+drawableCalls+"; decorated="+draws+"; invalid geometry="+invalid+"; errors="+exceptions+". ";}
+ static String status(){return "custom onDraw="+visits+"; drawable calls="+drawableCalls+"; decorated="+draws+"; invalid geometry="+invalid+"; errors="+exceptions+". "+NotificationCardBlur.status();}
 }

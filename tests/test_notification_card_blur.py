@@ -1,0 +1,60 @@
+"""Host contract tests for the notification compositor-blur ownership helper."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+sources = {
+    'android/graphics/Color.java': '''package android.graphics; public class Color { public static final int TRANSPARENT=0; }''',
+    'android/graphics/Rect.java': '''package android.graphics; public class Rect {public int left,top,right,bottom;public Rect(){} public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public boolean isEmpty(){return right<=left||bottom<=top;}public boolean contains(int l,int t,int r,int b){return l>=left&&t>=top&&r<=right&&b<=bottom;}public boolean contains(Rect r){return contains(r.left,r.top,r.right,r.bottom);}}''',
+    'android/graphics/Canvas.java': '''package android.graphics; public class Canvas {public boolean hardware=true;public int layerDepth,blurDraws;public boolean isHardwareAccelerated(){return hardware;}}''',
+    'android/graphics/Paint.java': '''package android.graphics; public class Paint {public Object mode=new Object();public int color=-1;public void setXfermode(Object mode){this.mode=mode;}public Object getXfermode(){return mode;}public int getColor(){return color;}}''',
+    'android/graphics/drawable/Drawable.java': '''package android.graphics.drawable; import android.graphics.*; public class Drawable {public interface Callback{} public Rect bounds=new Rect(0,0,160,80);public boolean visible;public Callback callback;public int alpha=255;public Rect getBounds(){return bounds;}public void setBounds(Rect r){bounds=r;}public boolean setVisible(boolean v,boolean restart){visible=v;return true;}public void setCallback(Callback c){callback=c;}public void setAlpha(int a){alpha=a;}public int getAlpha(){return alpha;}public void draw(Canvas c){if(c.layerDepth!=0)throw new AssertionError("blur rendered inside layer");c.blurDraws++;}}''',
+    'android/view/ViewParent.java': '''package android.view;public interface ViewParent {}''',
+    'android/view/ViewTreeObserver.java': '''package android.view;import java.util.*;public class ViewTreeObserver {public interface OnPreDrawListener {boolean onPreDraw();}public final List<OnPreDrawListener> listeners=new ArrayList<>();public boolean isAlive(){return true;}public void addOnPreDrawListener(OnPreDrawListener l){listeners.add(l);}public void removeOnPreDrawListener(OnPreDrawListener l){listeners.remove(l);}public void dispatch(){for(var l:new ArrayList<>(listeners))l.onPreDraw();}}''',
+    'android/content/Context.java': '''package android.content;public class Context {public Object window;public Object getSystemService(String name){return window;}}''',
+    'android/view/View.java': '''package android.view; import android.graphics.Rect;import android.graphics.drawable.Drawable;import java.util.*;public class View implements Drawable.Callback,ViewParent {public interface OnAttachStateChangeListener{void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}public boolean attached=true,shown=true,clipped=false;public float alpha=1;public Object root;public Drawable mBackground;public ViewParent parent;public ViewTreeObserver observer=new ViewTreeObserver();public List<OnAttachStateChangeListener> listeners=new ArrayList<>();public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.add(l);}public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.remove(l);}public ViewTreeObserver getViewTreeObserver(){return observer;}public void detach(){attached=false;for(var l:new ArrayList<>(listeners))l.onViewDetachedFromWindow(this);}public boolean isAttachedToWindow(){return attached;}public boolean isShown(){return shown;}public float getAlpha(){return alpha;}public ViewParent getParent(){return parent;}public boolean getLocalVisibleRect(Rect r){r.left=0;r.top=0;r.right=clipped?80:160;r.bottom=80;return true;}public android.content.Context getContext(){return context;}public Object getViewRootImpl(){return root;}public void invalidate(){}public android.content.Context context=new android.content.Context(); }''',
+    'com/elitedarkkaiser/nubialy/xposed/ClockColorBackend.java': '''package com.elitedarkkaiser.nubialy.xposed;public class ClockColorBackend {public static boolean active=true;public static boolean authorized(){return active;}}''',
+    'com/elitedarkkaiser/nubialy/xposed/NotificationBackend.java': '''package com.elitedarkkaiser.nubialy.xposed;public class NotificationBackend {public static boolean eligible(android.view.View v){return v.attached;}}''',
+    'de/robv/android/xposed/XposedHelpers.java': '''package de.robv.android.xposed;import java.lang.reflect.*;public class XposedHelpers {public static Object callMethod(Object target,String name,Object... args){try{for(Class<?> c=target.getClass();c!=null;c=c.getSuperclass())for(Method m:c.getDeclaredMethods())if(m.getName().equals(name)&&m.getParameterCount()==args.length){m.setAccessible(true);return m.invoke(target,args);}throw new NoSuchMethodError(name);}catch(NoSuchMethodError missing){throw missing;}catch(Throwable e){throw new RuntimeException(e);}}public static Object getObjectField(Object target,String name){try{for(Class<?> c=target.getClass();c!=null;c=c.getSuperclass())try{Field f=c.getDeclaredField(name);f.setAccessible(true);return f.get(target);}catch(NoSuchFieldException missing){}throw new NoSuchFieldException(name);}catch(Throwable e){throw new RuntimeException(e);}}}''',
+    'com/elitedarkkaiser/nubialy/xposed/NotificationCardBlurTest.java': '''package com.elitedarkkaiser.nubialy.xposed;
+import android.graphics.*;import android.graphics.drawable.*;import android.view.View;
+public class NotificationCardBlurTest {
+ public static class Blur extends Drawable {public Paint mPaint=new Paint();public int color=-1,radius;public float[] corners;public void setColor(int c){color=c;mPaint.color=c;}public void setBlurRadius(int n){radius=n;}@Override public void setBounds(Rect r){if(!visible)throw new AssertionError("bounds updated while invisible");super.setBounds(r);}public void setCornerRadius(float a,float b,float c,float d){if(!visible)throw new AssertionError("corners updated while invisible");corners=new float[]{a,b,c,d};}}
+ public static class Root {int creations;Blur latest;boolean fail;public Drawable createBackgroundBlurDrawable(){creations++;if(fail)throw new IllegalStateException("unavailable");return latest=new Blur();}}
+ public static class EllipticalBlur extends Blur {public void setCornerRadius(float a,float b,float c,float d,float e,float f,float g,float h){if(!visible)throw new AssertionError("corners updated while invisible");corners=new float[]{a,b,c,d,e,f,g,h};}}
+ public static class EllipticalRoot extends Root {@Override public Drawable createBackgroundBlurDrawable(){creations++;return latest=new EllipticalBlur();}}
+ public static class Window {boolean enabled=true;public boolean isCrossWindowBlurEnabled(){return enabled;}}
+ static void check(boolean x,String message){if(!x)throw new AssertionError(message+" / "+NotificationCardBlur.status());}
+ public static void main(String[] args){
+  View view=new View();Root first=new Root();view.root=first;Window policy=new Window();view.context.window=policy;Canvas canvas=new Canvas();Drawable nativeBg=new Drawable();view.mBackground=nativeBg;float[] radii={1,1,2,2,3,3,4,4};
+  NotificationCardBlur.begin(0);NotificationCardBlur.draw(view,canvas,nativeBg,radii,255,()->true);check(first.creations==0,"zero blur creates nothing");
+  NotificationCardBlur.begin(30);NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);Blur blur=first.latest;
+  check(first.creations==1&&canvas.blurDraws==1,"hardware blur drawn");check(blur.color==0&&blur.mPaint.getXfermode()==null,"transparent safe composite");check(blur.radius>0&&blur.alpha==180&&blur.callback==view&&blur.visible,"radius and owner");check(java.util.Arrays.equals(blur.corners,new float[]{1,2,4,3}),"corner ordering");
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(first.creations==1&&canvas.blurDraws==2,"draws reuse one drawable");
+  canvas.hardware=false;NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(canvas.blurDraws==2&&!blur.visible&&blur.callback==null,"software canvas excluded and released");canvas.hardware=true;
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);blur=first.latest;view.clipped=true;NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(!blur.visible&&blur.callback==null,"clipped view released");view.clipped=false;
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);blur=first.latest;View ancestor=new View();view.parent=ancestor;ancestor.alpha=0.5f;NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(!blur.visible&&blur.callback==null,"fading ancestor released");ancestor.alpha=1;
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);blur=first.latest;policy.enabled=false;NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(!blur.visible&&blur.callback==null,"system blur policy honored");policy.enabled=true;
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);blur=first.latest;Root second=new Root();view.root=second;NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(!blur.visible&&blur.callback==null,"old root released");check(second.creations==1,"new root allocated");
+  Blur next=second.latest;view.detach();check(!next.visible&&next.callback==null&&view.listeners.isEmpty()&&view.observer.listeners.isEmpty(),"detach cleanup without later draw");view.attached=true;
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);next=second.latest;ClockColorBackend.active=false;view.observer.dispatch();check(!next.visible&&next.callback==null&&view.listeners.isEmpty()&&view.observer.listeners.isEmpty(),"revocation cleanup on pre-draw");ClockColorBackend.active=true;
+  NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);Blur last=second.latest;check(NotificationCardBlur.end(),"end success");check(!last.visible&&last.callback==null&&view.listeners.isEmpty()&&view.observer.listeners.isEmpty(),"end cleanup");
+  NotificationCardBlur.begin(30);second.fail=true;NotificationCardBlur.draw(view,canvas,nativeBg,radii,180,()->true);check(NotificationCardBlur.end(),"unavailable factory safely ends");
+  NotificationCardBlur.begin(30);EllipticalRoot elliptical=new EllipticalRoot();view.root=elliptical;float[] asymmetric={1,2,3,4,5,6,7,8};NotificationCardBlur.draw(view,canvas,nativeBg,asymmetric,180,()->true);check(elliptical.latest.visible&&java.util.Arrays.equals(elliptical.latest.corners,new float[]{1,2,3,4,7,8,5,6}),"eight-radius ordering");check(NotificationCardBlur.end(),"elliptical cleanup");
+  NotificationCardBlur.begin(30);Root circularOnly=new Root();view.root=circularOnly;int before=canvas.blurDraws;NotificationCardBlur.draw(view,canvas,nativeBg,asymmetric,180,()->true);check(canvas.blurDraws==before&&!circularOnly.latest.visible&&circularOnly.latest.callback==null,"elliptical corners require compatible overload");check(NotificationCardBlur.end(),"unsupported ellipse cleanup");
+  System.out.println("Notification card blur: zero, hardware scope, compositing, cache, root change, release, teardown and unavailable fallback passed");
+ }
+}''',
+}
+
+with tempfile.TemporaryDirectory(prefix='nubialy-notification-card-blur-') as directory:
+    folder=Path(directory)
+    for name,content in sources.items():
+        p=folder/name
+        p.parent.mkdir(parents=True,exist_ok=True)
+        p.write_text(content)
+    files=[str(p) for p in folder.rglob('*.java')]
+    files.append(str(root/'app/src/main/java/com/elitedarkkaiser/nubialy/xposed/NotificationCardBlur.java'))
+    subprocess.run(['java','com.sun.tools.javac.Main','-d',str(folder/'classes'),*files],check=True)
+    subprocess.run(['java','-cp',str(folder/'classes'),'com.elitedarkkaiser.nubialy.xposed.NotificationCardBlurTest'],check=True)

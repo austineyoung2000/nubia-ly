@@ -53,11 +53,15 @@ public final class QsGlassRenderer {
             p.setColor(Color.argb(Math.round(255*clamp(opacity)/100f),r,g,bl));
             canvas.drawPath(shape,p);
             int reflectionAlpha = Math.round(105*clamp(reflection)/100f);
+            // The notification glass controls are independent: a clear fill must not
+            // also fade the reflection and depth shaders through Paint's alpha.
+            if(notification)p.setColor(Color.WHITE);
             p.setShader(new LinearGradient(b.left,b.top,b.left,b.bottom,
                     new int[]{Color.argb(reflectionAlpha,255,255,255),0x00ffffff,0x00ffffff},
                     new float[]{0f,0.42f,1f},Shader.TileMode.CLAMP));
             canvas.drawPath(shape,p);p.setShader(null);
             int depthAlpha = Math.round(80*clamp(depth)/100f);
+            if(notification)p.setColor(Color.WHITE);
             p.setShader(new LinearGradient(b.left,b.top,b.left,b.bottom,0x00000000,
                     Color.argb(depthAlpha,0,0,0),Shader.TileMode.CLAMP));
             canvas.drawPath(shape,p);p.setShader(null);
