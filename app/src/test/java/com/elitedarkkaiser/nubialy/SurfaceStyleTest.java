@@ -13,21 +13,22 @@ public final class SurfaceStyleTest {
         assertFalse(stock.with(28,101).valid());assertFalse(stock.with(29,-1).valid());
     }
 
-    @Test public void notificationMigrationAndBounds(){for(int id=0;id<=5;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6").notificationStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,6"));}
+    @Test public void notificationMigrationAndBounds(){for(int id=0;id<=8;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6").notificationStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,6,9"));}
 
     @Test public void volumeMigrationAndBounds(){for(int id=0;id<=6;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3").volumeStyle());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,3,7"));}
 
     @Test public void brightnessMigrationAndBounds(){
-        for(int style=0;style<=3;style++){var value=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,style);assertTrue(value.valid());assertEquals(value,SurfaceStyle.decode(value.encode()));}
+        for(int style=0;style<=6;style++){var value=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,style);assertTrue(value.valid());assertEquals(value,SurfaceStyle.decode(value.encode()));}
         assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7").brightnessStyle());
-        assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,4"));
+        assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,7"));
     }
 
     @Test public void layeredIdsAreAppendOnly(){for(int id=0;id<8;id++){var value=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,id);assertTrue(value.valid());assertEquals(value,SurfaceStyle.decode(value.encode()));}assertEquals("Outline",QsTileEffects.NAMES[1]);}
     @Test public void outlineStyleRoundTripsAndLegacyUsesStock(){
         for(int shape=0;shape<4;shape++){var value=new SurfaceStyle(0,0,0,0,0,0,0,0,0,shape,3,0,0,0,0,0,1);assertTrue(value.valid());assertEquals(value,SurfaceStyle.decode(value.encode()));}
         assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0").qsStyle());
-        assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,8"));
+        assertEquals(8,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,8").qsStyle());
+        assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9"));
     }
     @Test public void everyFingerprintStyleRoundTrips(){for(int id=0;id<FingerprintStyles.NAMES.length;id++){var style=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,id,0,0);assertTrue(style.valid());assertEquals(style,SurfaceStyle.decode(style.encode()));}}
     @Test public void animationMigrationAndBounds(){for(int id=0;id<FingerprintAnimations.NAMES.length;id++){var s=new SurfaceStyle(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,id);assertTrue(s.valid());assertEquals(s,SurfaceStyle.decode(s.encode()));}assertEquals(0,SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0").fingerprintAnimation());assertNull(SurfaceStyle.decode("0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,41"));}
